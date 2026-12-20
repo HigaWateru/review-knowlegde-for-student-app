@@ -29,6 +29,8 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 ### Added
 - `[DOCS]` Bổ sung kiến trúc CI/CD (GitHub Actions, GHCR, Android APK CI, iOS manual/release workflow) và đặc tả triển khai VPS Ubuntu (Docker Compose, Nginx + Certbot Auto-SSL, Healthcheck + Auto-Rollback, Backup MySQL định kỳ, Hardening VPS) trong [docs/SPEC.md](./docs/SPEC.md) (§8), [docs/PLAN.md](./docs/PLAN.md) (Phase 0, Phase 6, §4) và [AGENTS.md](./AGENTS.md) (§1, §4.3).
 - `[DOCS]` Bổ sung hướng dẫn cấu hình kết nối & kiểm thử trên thiết bị thật (iOS/Android ↔ Local Backend qua IP LAN hoặc HTTPS Tunnel + Nginx local proxy, tách `MINIO_INTERNAL_ENDPOINT` và `MINIO_PUBLIC_ENDPOINT`) trong [docs/SPEC.md](./docs/SPEC.md) (§7.2, §7.4).
+- `[DOCS]` Khởi tạo [docs/AI_DRIVEN_WORKFLOW.md](./docs/AI_DRIVEN_WORKFLOW.md) (quy trình AI-Driven + Ma trận truy vết `FR-*` ↔ Code ↔ Test) và [docs/DEV_LOG.md](./docs/DEV_LOG.md) (nhật ký thay đổi theo thời gian thực).
+- `[INFRA]` Hoàn thiện Phase 0: `.gitignore`, `.env.example`, `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, Nginx dev/prod, script deploy/auto-rollback & backup MySQL, `backend/Dockerfile`, `frontend/Dockerfile`, và 4 GitHub Actions workflows (`ci-backend.yml`, `ci-frontend.yml`, `cd-vps.yml`, `release-ios.yml`) (SPEC §7.4, §8).
 
 ### Changed
 - *(Chưa có thay đổi mới)*

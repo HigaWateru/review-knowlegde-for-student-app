@@ -1,0 +1,68 @@
+name: CI Backend (Spring Boot + MySQL 8)
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "infra/**"
+      - ".github/workflows/ci-backend.yml"
+  push:
+    branches: ["main", "develop", "feat/**"]
+    paths:
+      - "backend/**"
+      - "infra/**"
+      - ".github/workflows/ci-backend.yml"
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testpassword
+          MYSQL_DATABASE: edu_review_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptestpassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Grant execute permission for mvnw
+        run: chmod +x mvnw
+
+      - name: Run Maven verify (Unit + MySQL 8 Integration Tests)
+        env:
+          SPRING_PROFILES_ACTIVE: test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: edu_review_test
+          DB_USERNAME: root
+          DB_PASSWORD: testpassword
+          JWT_SECRET: ci-test-jwt-secret-key-minimum-32-characters-long
+        run: ./mvnw verify -B
+
+      - name: Verify Docker build (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: false
+          tags: edu-backend:ci

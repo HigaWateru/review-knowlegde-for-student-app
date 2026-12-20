@@ -1,0 +1,43 @@
+name: Release iOS (Manual / Tag Only)
+
+# Separated from regular PR CI to avoid consuming macOS runner quota on every commit (SPEC §8.2)
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Production API base URL"
+        required: true
+        default: "https://edu.example.com/api/v1"
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & Test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build iOS (no-codesign verification or signed IPA with secrets)
+        run: |
+          API_URL="${{ inputs.api_base_url || vars.API_BASE_URL || 'https://edu.example.com/api/v1' }}"
+          flutter build ios --release --no-codesign --dart-define=API_BASE_URL="${API_URL}"
+          echo "To enable TestFlight upload, configure Apple signing secrets and switch to flutter build ipa."

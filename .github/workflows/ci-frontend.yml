@@ -1,0 +1,51 @@
+name: CI Frontend (Flutter Web & Android)
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/ci-frontend.yml"
+  push:
+    branches: ["main", "develop", "feat/**"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/ci-frontend.yml"
+
+jobs:
+  analyze-test-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test
+
+      - name: Build Flutter Web (release)
+        run: flutter build web --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://edu.example.com/api/v1' }}
+
+      - name: Build Android APK (release)
+        run: flutter build apk --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://edu.example.com/api/v1' }}
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: edu-review-android-apk
+          path: frontend/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

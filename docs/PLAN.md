@@ -21,7 +21,7 @@ flowchart LR
 
 | Giai đoạn | Trọng tâm | Trạng thái | Phụ thuộc |
 |---|---|---|---|
-| **Phase 0** | Khởi tạo repo Flutter (Web+Mobile), Spring Boot 3, MySQL 8, MinIO, CI | Chưa bắt đầu | - |
+| **Phase 0** | Khởi tạo repo Flutter (Web+Mobile), Spring Boot 3, MySQL 8, MinIO, CI | Hoàn thành hạ tầng (đang triển khai code) | - |
 | **Phase 1** | Auth JWT 3 role, Admin duyệt GV, Khung 12 lớp & Seed Toán Lớp 1, 6 | Chưa bắt đầu | Phase 0 |
 | **Phase 2** | Lớp học, Soạn câu hỏi LaTeX/Ảnh, Kho lớp (GV) & Duyệt Kho chung (Admin) | Chưa bắt đầu | Phase 1 |
 | **Phase 3** | Màn hình làm bài Mở/Đóng, Math Keyboard, Canvas, Ảnh chụp, Giám sát | Chưa bắt đầu | Phase 2 |
