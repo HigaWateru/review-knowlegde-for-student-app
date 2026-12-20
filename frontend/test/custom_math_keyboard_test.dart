@@ -34,4 +34,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Tính giá trị:'), findsOneWidget);
   });
+
+  testWidgets('MathTextRenderer falls back gracefully on invalid LaTeX syntax', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: MathTextRenderer(r'Biểu thức lỗi: $\frac{1}{$'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Biểu thức lỗi:'), findsOneWidget);
+  });
 }

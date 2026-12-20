@@ -193,6 +193,35 @@ class _GradingReviewScreenState extends ConsumerState<GradingReviewScreen> {
                                           padding: const EdgeInsets.only(top: 6),
                                           child: Text('Bài làm HS: ${a['studentAnswerPayload']}', style: const TextStyle(fontSize: 13)),
                                         ),
+                                        if (((a['studentMediaUrls'] as List?) ?? []).isNotEmpty) ...[
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            children: ((a['studentMediaUrls'] as List?) ?? []).map((url) {
+                                              final u = url.toString();
+                                              return InkWell(
+                                                onTap: () => showDialog<void>(
+                                                  context: context,
+                                                  builder: (ctx) => Dialog(
+                                                    child: SizedBox(
+                                                      width: 680,
+                                                      height: 520,
+                                                      child: InteractiveViewer(
+                                                        maxScale: 4.0,
+                                                        child: Image.network(u, fit: BoxFit.contain),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Chip(
+                                                  avatar: const Icon(Icons.zoom_in, size: 16),
+                                                  label: const Text('Xem ảnh bài làm / nét vẽ'),
+                                                ),
+                                              );
+                                            }).toList(),
+                                          ),
+                                        ],
                                         if (a['aiFeedback'] != null)
                                           Padding(
                                             padding: const EdgeInsets.only(top: 4),

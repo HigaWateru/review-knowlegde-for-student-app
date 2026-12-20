@@ -12,6 +12,7 @@ import 'features/admin/admin_users_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/profile_screen.dart';
 import 'features/auth/register_screen.dart';
+import 'features/student/attempt_history_screen.dart';
 import 'features/student/attempt_result_screen.dart';
 import 'features/student/exam_room_screen.dart';
 import 'features/student/public_bank_screen.dart';
@@ -29,6 +30,7 @@ void main() {
 const _studentNav = [
   NavDestinationItem(label: 'Kho đề', icon: Icons.library_books, route: '/student/bank'),
   NavDestinationItem(label: 'Lớp học', icon: Icons.groups, route: '/student/classrooms'),
+  NavDestinationItem(label: 'Lịch sử', icon: Icons.history, route: '/student/history'),
   NavDestinationItem(label: 'Điểm yếu', icon: Icons.insights, route: '/student/weaknesses'),
 ];
 
@@ -89,6 +91,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/student/history',
+        builder: (_, state) => ResponsiveShell(
+          title: 'Lịch sử làm bài',
+          items: _studentNav,
+          currentRoute: state.matchedLocation,
+          child: const AttemptHistoryScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/student/weaknesses',
         builder: (_, state) => ResponsiveShell(
           title: 'Phân tích Điểm yếu',
@@ -102,6 +113,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => ExamRoomScreen(
           examId: int.tryParse(state.uri.queryParameters['examId'] ?? ''),
           assignmentId: int.tryParse(state.uri.queryParameters['assignmentId'] ?? ''),
+          attemptId: int.tryParse(state.uri.queryParameters['attemptId'] ?? ''),
           preferredMode: state.uri.queryParameters['mode'] ?? 'OPEN',
         ),
       ),

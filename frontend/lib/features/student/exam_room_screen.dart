@@ -11,12 +11,14 @@ import '../../core/widgets/math/math_text_renderer.dart';
 class ExamRoomScreen extends ConsumerStatefulWidget {
   final int? examId;
   final int? assignmentId;
+  final int? attemptId;
   final String preferredMode;
 
   const ExamRoomScreen({
     super.key,
     this.examId,
     this.assignmentId,
+    this.attemptId,
     this.preferredMode = 'OPEN',
   });
 
@@ -58,15 +60,36 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
       _error = null;
     });
     try {
-      final body = <String, dynamic>{
-        if (widget.assignmentId != null) 'assignmentId': widget.assignmentId,
-        if (widget.examId != null) 'examId': widget.examId,
-        'preferredMode': widget.preferredMode,
-      };
-      final data = await ref.read(dioClientProvider).post('/attempts/start', body: body) as Map<String, dynamic>;
+      final Map<String, dynamic> data;
+      if (widget.attemptId != null) {
+        data = await ref.read(dioClientProvider).get('/attempts/${widget.attemptId}/session') as Map<String, dynamic>;
+      } else {
+        final body = <String, dynamic>{
+          if (widget.assignmentId != null) 'assignmentId': widget.assignmentId,
+          if (widget.examId != null) 'examId': widget.examId,
+          'preferredMode': widget.preferredMode,
+        };
+        data = await ref.read(dioClientProvider).post('/attempts/start', body: body) as Map<String, dynamic>;
+      }
       _session = data;
       _questions = ((data['questions'] as List?) ?? []).cast<Map<String, dynamic>>();
       _violationCount = (data['violationCount'] as num?)?.toInt() ?? 0;
+
+      // Restore server-saved answers & fallback to local DraftCache for offline resilience
+      final attemptId = (data['attemptId'] as num).toInt();
+      final cache = ref.read(draftCacheProvider);
+      for (final q in _questions) {
+        final qId = (q['questionId'] as num).toInt();
+        final serverAns = q['studentAnswerPayload'];
+        if (serverAns is Map && serverAns.isNotEmpty) {
+          _answers[qId] = Map<String, dynamic>.from(serverAns);
+        } else {
+          final cached = await cache.readAnswer(attemptId, qId);
+          if (cached != null && cached.isNotEmpty) {
+            _answers[qId] = cached;
+          }
+        }
+      }
 
       final mode = data['examMode']?.toString() ?? 'OPEN';
       if (mode == 'CLOSED' && data['serverDeadlineAt'] != null) {
@@ -322,6 +345,17 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
                                   q['promptText']?.toString() ?? '',
                                   style: TextStyle(fontSize: isGrade1 ? 21 : 17, height: 1.5),
                                 ),
+                                if (q['promptMediaUrls'] is List && (q['promptMediaUrls'] as List).isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 8,
+                                    children: (q['promptMediaUrls'] as List).map((u) => ClipRRect(
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Image.network(u.toString(), height: 180, fit: BoxFit.contain),
+                                        )).toList(),
+                                  ),
+                                ],
                                 const SizedBox(height: 20),
                                 _buildAnswerArea(q, isGrade1),
                                 const SizedBox(height: 24),

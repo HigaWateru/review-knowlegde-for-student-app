@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/widgets/math/custom_math_keyboard.dart';
 import '../../core/widgets/math/math_text_renderer.dart';
 
-/// 2-Column Desktop Exam Builder supporting CLASS_BANK (Teacher full authority)
-/// and PUBLIC_BANK (submit to Admin review queue) with live LaTeX preview (FR-EXM-01..04).
+/// Full 6-type 2-column Exam Builder supporting CLASS_BANK (Teacher full authority),
+/// PUBLIC_BANK (submit/withdraw Admin review), clone-from-public, and question image upload (FR-EXM-01..04).
 class ExamBuilderScreen extends ConsumerStatefulWidget {
   const ExamBuilderScreen({super.key});
 
@@ -20,14 +21,31 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
   List<dynamic> _topics = [];
   bool _loading = true;
 
-  // Question editor state
+  // Shared question fields
   final _promptCtrl = TextEditingController();
   final _refAnswerCtrl = TextEditingController();
+  final _rubricCtrl = TextEditingController();
   final _solutionCtrl = TextEditingController();
   final _scoreCtrl = TextEditingController(text: '2.0');
   String _qType = 'SINGLE_CHOICE';
   String _gradingMode = 'AUTO_RULE';
   int? _topicId;
+  final List<String> _promptMediaKeys = [];
+
+  // SINGLE_CHOICE controllers
+  final _optCtrls = List.generate(4, (i) => TextEditingController(text: 'Đáp án ${String.fromCharCode(65 + i)}'));
+  String _correctOpt = 'A';
+
+  // TRUE_FALSE controllers
+  final _tfCtrls = List.generate(4, (i) => TextEditingController(text: 'Mệnh đề ${String.fromCharCode(97 + i)}'));
+  final List<bool> _tfValues = [true, false, true, false];
+
+  // MATCHING controllers
+  final _matchLeftCtrls = [TextEditingController(text: '3 + 4'), TextEditingController(text: '5 + 5')];
+  final _matchRightCtrls = [TextEditingController(text: '7'), TextEditingController(text: '10')];
+
+  // FILL_IN_BLANK controller
+  final _acceptedCtrl = TextEditingController(text: '0.75|0,75|3/4');
 
   @override
   void initState() {
@@ -39,8 +57,13 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
   void dispose() {
     _promptCtrl.dispose();
     _refAnswerCtrl.dispose();
+    _rubricCtrl.dispose();
     _solutionCtrl.dispose();
     _scoreCtrl.dispose();
+    _acceptedCtrl.dispose();
+    for (final c in [..._optCtrls, ..._tfCtrls, ..._matchLeftCtrls, ..._matchRightCtrls]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -73,6 +96,82 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
       _topics = flatTopics;
       if (flatTopics.isNotEmpty) _topicId = (flatTopics.first['id'] as num).toInt();
     });
+  }
+
+  Future<void> _uploadQuestionImage() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1400);
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    final mime = file.name.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : file.name.toLowerCase().endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg';
+    try {
+      final key = await ref.read(dioClientProvider).uploadImageBytes(bytes: bytes, contentType: mime, folder: 'questions');
+      if (mounted) setState(() => _promptMediaKeys.add(key));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Upload ảnh lỗi: $e')));
+    }
+  }
+
+  Future<void> _cloneFromPublicDialog() async {
+    if (_classrooms.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Hãy tạo ít nhất 1 lớp học trước.')));
+      return;
+    }
+    final pubExams = await ref.read(dioClientProvider).get('/exams/public') as List;
+    if (!mounted || pubExams.isEmpty) return;
+    int selectedPubId = ((pubExams.first as Map)['id'] as num).toInt();
+    int targetClsId = ((_classrooms.first as Map)['id'] as num).toInt();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Nhân bản đề từ Kho chung về Kho lớp'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: selectedPubId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Chọn đề Kho chung'),
+                items: pubExams.map((e) => DropdownMenuItem<int>(
+                  value: ((e as Map)['id'] as num).toInt(),
+                  child: Text(e['title'].toString(), overflow: TextOverflow.ellipsis),
+                )).toList(),
+                onChanged: (v) => setS(() => selectedPubId = v ?? selectedPubId),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                initialValue: targetClsId,
+                decoration: const InputDecoration(labelText: 'Nhân bản về lớp'),
+                items: _classrooms.map((c) => DropdownMenuItem<int>(
+                  value: ((c as Map)['id'] as num).toInt(),
+                  child: Text(c['name'].toString()),
+                )).toList(),
+                onChanged: (v) => setS(() => targetClsId = v ?? targetClsId),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Nhân bản')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      final cloned = await ref.read(dioClientProvider).post(
+        '/exams/$selectedPubId/clone-to-class',
+        query: {'classroomId': targetClsId},
+        body: {},
+      ) as Map<String, dynamic>;
+      await _load();
+      await _selectExam((cloned['id'] as num).toInt());
+    }
   }
 
   Future<void> _createExamDialog() async {
@@ -109,8 +208,8 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                 const SizedBox(height: 10),
                 SegmentedButton<String>(
                   segments: const [
-                    ButtonSegment(value: 'CLASS_BANK', label: Text('Kho lớp (Tự duyệt)')),
-                    ButtonSegment(value: 'PUBLIC_BANK', label: Text('Kho chung (Admin duyệt)')),
+                    ButtonSegment(value: 'CLASS_BANK', label: Text('Kho lớp')),
+                    ButtonSegment(value: 'PUBLIC_BANK', label: Text('Kho chung')),
                   ],
                   selected: {bankType},
                   onSelectionChanged: (s) => setS(() => bankType = s.first),
@@ -163,19 +262,40 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
 
     Map<String, dynamic>? payload;
     Map<String, dynamic>? key;
-    if (_qType == 'SINGLE_CHOICE') {
-      payload = {
-        'options': [
-          {'key': 'A', 'text': 'Đáp án A'},
-          {'key': 'B', 'text': 'Đáp án B'},
-          {'key': 'C', 'text': 'Đáp án C'},
-          {'key': 'D', 'text': 'Đáp án D'},
-        ]
-      };
-      key = {'correctOption': 'A'};
-    } else if (_qType == 'FILL_IN_BLANK') {
-      payload = {'placeholder': 'Nhập đáp án ngắn...'};
-      key = {'acceptedValues': [_refAnswerCtrl.text.trim().isEmpty ? '1' : _refAnswerCtrl.text.trim()]};
+    switch (_qType) {
+      case 'SINGLE_CHOICE':
+        payload = {
+          'options': [
+            for (int i = 0; i < 4; i++) {'key': String.fromCharCode(65 + i), 'text': _optCtrls[i].text.trim()},
+          ]
+        };
+        key = {'correctOption': _correctOpt};
+      case 'TRUE_FALSE':
+        payload = {
+          'items': [
+            for (int i = 0; i < 4; i++) {'key': String.fromCharCode(97 + i), 'text': _tfCtrls[i].text.trim()},
+          ]
+        };
+        key = {
+          'items': {for (int i = 0; i < 4; i++) String.fromCharCode(97 + i): _tfValues[i]}
+        };
+      case 'MATCHING':
+        payload = {
+          'left': [
+            for (int i = 0; i < _matchLeftCtrls.length; i++) {'id': 'L${i + 1}', 'text': _matchLeftCtrls[i].text.trim()},
+          ],
+          'right': [
+            for (int i = 0; i < _matchRightCtrls.length; i++) {'id': 'R${i + 1}', 'text': _matchRightCtrls[i].text.trim()},
+          ],
+        };
+        key = {
+          'pairs': {for (int i = 0; i < _matchLeftCtrls.length; i++) 'L${i + 1}': 'R${i + 1}'}
+        };
+      case 'FILL_IN_BLANK':
+        payload = {'placeholder': 'Nhập số hoặc biểu thức ngắn...'};
+        key = {
+          'acceptedValues': _acceptedCtrl.text.split('|').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()
+        };
     }
 
     try {
@@ -186,14 +306,18 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
         'maxScore': double.tryParse(_scoreCtrl.text) ?? 2.0,
         'gradingMode': _gradingMode,
         'promptText': _promptCtrl.text.trim(),
+        if (_promptMediaKeys.isNotEmpty) 'promptMediaUrls': _promptMediaKeys,
         if (payload != null) 'questionPayload': payload,
         if (key != null) 'answerKey': key,
         if (_refAnswerCtrl.text.trim().isNotEmpty) 'referenceAnswer': _refAnswerCtrl.text.trim(),
+        if (_rubricCtrl.text.trim().isNotEmpty) 'gradingRubric': {'criteria': _rubricCtrl.text.trim()},
         if (_solutionCtrl.text.trim().isNotEmpty) 'solutionExplanation': _solutionCtrl.text.trim(),
       });
       _promptCtrl.clear();
       _refAnswerCtrl.clear();
+      _rubricCtrl.clear();
       _solutionCtrl.clear();
+      _promptMediaKeys.clear();
       await _selectExam(examId);
       await _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã thêm câu hỏi!')));
@@ -202,22 +326,110 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
     }
   }
 
+  Future<void> _deleteQuestion(int qId) async {
+    final examId = ((_selectedExam!['exam'] as Map<String, dynamic>)['id'] as num).toInt();
+    await ref.read(dioClientProvider).delete('/exams/$examId/questions/$qId');
+    await _selectExam(examId);
+    await _load();
+  }
+
   Future<void> _publishOrSubmit() async {
     if (_selectedExam == null) return;
     final exam = _selectedExam!['exam'] as Map<String, dynamic>;
     final examId = (exam['id'] as num).toInt();
     final isClass = exam['bankType'] == 'CLASS_BANK';
+    final isPending = exam['status'] == 'PENDING_REVIEW';
     try {
-      await ref.read(dioClientProvider).post(isClass ? '/exams/$examId/publish-class' : '/exams/$examId/submit-review', body: {});
+      final path = isClass
+          ? '/exams/$examId/publish-class'
+          : isPending
+              ? '/exams/$examId/withdraw-review'
+              : '/exams/$examId/submit-review';
+      await ref.read(dioClientProvider).post(path, body: {});
       await _selectExam(examId);
       await _load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(isClass ? 'Đã xuất bản Kho lớp (không cần Admin duyệt)!' : 'Đã gửi đề lên Kho chung chờ Admin duyệt!'),
-        ));
-      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+    }
+  }
+
+  Widget _buildTypeSpecificFields() {
+    switch (_qType) {
+      case 'SINGLE_CHOICE':
+        return Column(
+          children: [
+            for (int i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Radio<String>(
+                      value: String.fromCharCode(65 + i),
+                      groupValue: _correctOpt,
+                      onChanged: (v) => setState(() => _correctOpt = v ?? 'A'),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _optCtrls[i],
+                        decoration: InputDecoration(labelText: 'Phương án ${String.fromCharCode(65 + i)}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      case 'TRUE_FALSE':
+        return Column(
+          children: [
+            for (int i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _tfCtrls[i],
+                        decoration: InputDecoration(labelText: 'Ý ${String.fromCharCode(97 + i)}'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(_tfValues[i] ? 'Đúng' : 'Sai'),
+                      selected: _tfValues[i],
+                      onSelected: (_) => setState(() => _tfValues[i] = !_tfValues[i]),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      case 'MATCHING':
+        return Column(
+          children: [
+            for (int i = 0; i < _matchLeftCtrls.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(child: TextField(controller: _matchLeftCtrls[i], decoration: InputDecoration(labelText: 'Cột trái L${i + 1}'))),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.arrow_forward)),
+                    Expanded(child: TextField(controller: _matchRightCtrls[i], decoration: InputDecoration(labelText: 'Cột phải R${i + 1}'))),
+                  ],
+                ),
+              ),
+          ],
+        );
+      case 'FILL_IN_BLANK':
+        return TextField(
+          controller: _acceptedCtrl,
+          decoration: const InputDecoration(labelText: 'Các đáp án chấp nhận (ngăn cách bởi dấu |)'),
+        );
+      default:
+        return TextField(
+          controller: _rubricCtrl,
+          decoration: const InputDecoration(labelText: 'Thang điểm / Tiêu chí chấm AI (tùy chọn)'),
+        );
     }
   }
 
@@ -228,12 +440,14 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
               children: [
-                const Text('Đề thi của tôi', style: TextStyle(fontWeight: FontWeight.bold)),
                 FilledButton.icon(icon: const Icon(Icons.add, size: 18), label: const Text('Tạo đề'), onPressed: _createExamDialog),
+                OutlinedButton.icon(icon: const Icon(Icons.copy, size: 16), label: const Text('Clone Kho chung'), onPressed: _cloneFromPublicDialog),
               ],
             ),
           ),
@@ -259,8 +473,11 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
       ),
     );
 
+    final examMeta = _selectedExam?['exam'] as Map<String, dynamic>?;
+    final isPendingPublic = examMeta != null && examMeta['bankType'] == 'PUBLIC_BANK' && examMeta['status'] == 'PENDING_REVIEW';
+
     final editorWidget = _selectedExam == null
-        ? const Card(child: Center(child: Text('Chọn một đề thi bên trái hoặc tạo đề mới để soạn câu hỏi.')))
+        ? const Card(child: Center(child: Text('Chọn một đề thi bên trái, tạo mới hoặc clone từ Kho chung.')))
         : Card(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -269,24 +486,21 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                 children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          (_selectedExam!['exam'] as Map)['title'].toString(),
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
+                      Expanded(child: Text(examMeta!['title'].toString(), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
                       FilledButton.icon(
-                        icon: const Icon(Icons.publish),
-                        label: Text((_selectedExam!['exam'] as Map)['bankType'] == 'CLASS_BANK' ? 'Xuất bản lớp' : 'Gửi Admin duyệt'),
+                        icon: Icon(isPendingPublic ? Icons.undo : Icons.publish),
+                        label: Text(examMeta['bankType'] == 'CLASS_BANK'
+                            ? 'Xuất bản lớp'
+                            : isPendingPublic
+                                ? 'Rút về nháp'
+                                : 'Gửi Admin duyệt'),
                         onPressed: _publishOrSubmit,
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text('Trạng thái: ${(_selectedExam!['exam'] as Map)['status']} • Tổng điểm: ${(_selectedExam!['exam'] as Map)['totalScore']}'),
+                  Text('Trạng thái: ${examMeta['status']} • Tổng điểm: ${examMeta['totalScore']}'),
                   const Divider(height: 20),
-                  const Text('Thêm câu hỏi mới', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
@@ -298,8 +512,8 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                           decoration: const InputDecoration(labelText: 'Dạng câu hỏi'),
                           items: const [
                             DropdownMenuItem(value: 'SINGLE_CHOICE', child: Text('Trắc nghiệm 1 đáp án')),
-                            DropdownMenuItem(value: 'TRUE_FALSE', child: Text('Đúng / Sai')),
-                            DropdownMenuItem(value: 'MATCHING', child: Text('Nối cặp')),
+                            DropdownMenuItem(value: 'TRUE_FALSE', child: Text('Đúng / Sai (chùm 4 ý)')),
+                            DropdownMenuItem(value: 'MATCHING', child: Text('Nối cặp (Toán Lớp 1)')),
                             DropdownMenuItem(value: 'FILL_IN_BLANK', child: Text('Điền đáp án ngắn')),
                             DropdownMenuItem(value: 'SHORT_ANSWER', child: Text('Trả lời ngắn')),
                             DropdownMenuItem(value: 'ESSAY', child: Text('Tự luận')),
@@ -326,12 +540,8 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 110,
-                        child: TextField(
-                          controller: _scoreCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Điểm'),
-                        ),
+                        width: 100,
+                        child: TextField(controller: _scoreCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Điểm')),
                       ),
                     ],
                   ),
@@ -340,7 +550,7 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                     DropdownButtonFormField<int>(
                       initialValue: _topicId,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Chuyên đề (để thống kê điểm yếu)'),
+                      decoration: const InputDecoration(labelText: 'Chuyên đề (gắn thẻ điểm yếu)'),
                       items: _topics.map((t) => DropdownMenuItem<int>(
                         value: ((t as Map)['id'] as num).toInt(),
                         child: Text(t['name'].toString(), overflow: TextOverflow.ellipsis),
@@ -355,8 +565,19 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                     decoration: const InputDecoration(labelText: 'Nội dung câu hỏi (hỗ trợ LaTeX \$...\$)'),
                     onChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   CustomMathKeyboard(controller: _promptCtrl, onChanged: () => setState(() {})),
+                  const SizedBox(height: 10),
+                  _buildTypeSpecificFields(),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(icon: const Icon(Icons.image), label: const Text('Đính kèm ảnh minh họa'), onPressed: _uploadQuestionImage),
+                      for (int i = 0; i < _promptMediaKeys.length; i++)
+                        Chip(label: Text('Ảnh #${i + 1}'), onDeleted: () => setState(() => _promptMediaKeys.removeAt(i))),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _refAnswerCtrl,
@@ -375,7 +596,6 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                   ),
                   const Divider(height: 24),
                   const Text('Danh sách câu hỏi trong đề:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
                   ...((_selectedExam!['questions'] as List?) ?? []).map((qr) {
                     final q = qr as Map<String, dynamic>;
                     return ListTile(
@@ -383,6 +603,11 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                       leading: CircleAvatar(child: Text('${q['orderIndex']}')),
                       title: MathTextRenderer(q['promptText'].toString()),
                       subtitle: Text('${q['questionType']} • ${q['gradingMode']} • ${q['maxScore']}đ'),
+                      trailing: IconButton(
+                        tooltip: 'Xóa câu hỏi',
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                        onPressed: () => _deleteQuestion((q['id'] as num).toInt()),
+                      ),
                     );
                   }),
                 ],
@@ -393,20 +618,8 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: isWide
-          ? Row(
-              children: [
-                SizedBox(width: 320, child: examListWidget),
-                const SizedBox(width: 14),
-                Expanded(child: editorWidget),
-              ],
-            )
-          : Column(
-              children: [
-                SizedBox(height: 210, child: examListWidget),
-                const SizedBox(height: 12),
-                Expanded(child: editorWidget),
-              ],
-            ),
+          ? Row(children: [SizedBox(width: 320, child: examListWidget), const SizedBox(width: 14), Expanded(child: editorWidget)])
+          : Column(children: [SizedBox(height: 210, child: examListWidget), const SizedBox(height: 12), Expanded(child: editorWidget)]),
     );
   }
 }

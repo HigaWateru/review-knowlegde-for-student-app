@@ -83,6 +83,97 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
     }
   }
 
+  Future<void> _rotateCode(int classroomId) async {
+    await ref.read(dioClientProvider).post('/classrooms/$classroomId/rotate-code', body: {});
+    await _load();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã làm mới mã tham gia lớp!')));
+  }
+
+  Future<void> _manageMembersDialog(Map<String, dynamic> classroom) async {
+    final cid = (classroom['id'] as num).toInt();
+    final addCtrl = TextEditingController();
+    List<dynamic> members = await ref.read(dioClientProvider).get('/classrooms/$cid/members') as List;
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text('Thành viên lớp ${classroom['name']}'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: addCtrl,
+                        decoration: const InputDecoration(labelText: 'Username / Email học sinh'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () async {
+                        if (addCtrl.text.trim().isEmpty) return;
+                        try {
+                          await ref.read(dioClientProvider).post('/classrooms/$cid/members', body: {
+                            'usernameOrEmail': addCtrl.text.trim(),
+                          });
+                          addCtrl.clear();
+                          final updated = await ref.read(dioClientProvider).get('/classrooms/$cid/members') as List;
+                          setS(() => members = updated);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+                          }
+                        }
+                      },
+                      child: const Text('Thêm'),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                if (members.isEmpty)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('Lớp chưa có học sinh nào.'))
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: members.length,
+                      itemBuilder: (_, i) {
+                        final m = members[i] as Map<String, dynamic>;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline),
+                          title: Text('${m['fullName']} (@${m['username']})'),
+                          subtitle: Text(m['email']?.toString() ?? ''),
+                          trailing: IconButton(
+                            tooltip: 'Xóa khỏi lớp',
+                            icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                            onPressed: () async {
+                              await ref.read(dioClientProvider).delete('/classrooms/$cid/members/${m['studentId']}');
+                              final updated = await ref.read(dioClientProvider).get('/classrooms/$cid/members') as List;
+                              setS(() => members = updated);
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng'))],
+        ),
+      ),
+    );
+    await _load();
+  }
+
   Future<void> _assignExamDialog(Map<String, dynamic> classroom) async {
     if (_myExams.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,6 +183,7 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
     }
     int examId = ((_myExams.first as Map<String, dynamic>)['id'] as num).toInt();
     String mode = 'CLOSED';
+    String releasePolicy = 'IMMEDIATE';
     final titleCtrl = TextEditingController(text: 'Kiểm tra lớp ${classroom['name']}');
     final durationCtrl = TextEditingController(text: '15');
 
@@ -136,6 +228,16 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
                     decoration: const InputDecoration(labelText: 'Thời gian làm bài (phút — bắt buộc)'),
                   ),
                 ],
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: releasePolicy,
+                  decoration: const InputDecoration(labelText: 'Công bố đáp án/lời giải'),
+                  items: const [
+                    DropdownMenuItem(value: 'IMMEDIATE', child: Text('Ngay sau khi nộp bài')),
+                    DropdownMenuItem(value: 'AFTER_DUE_DATE', child: Text('Sau khi hết hạn nộp toàn lớp')),
+                  ],
+                  onChanged: (v) => setS(() => releasePolicy = v ?? 'IMMEDIATE'),
+                ),
               ],
             ),
           ),
@@ -154,6 +256,7 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
           'examMode': mode,
           if (mode == 'CLOSED') 'durationMinutes': int.tryParse(durationCtrl.text.trim()) ?? 15,
           'maxAttempts': mode == 'CLOSED' ? 1 : 0,
+          'solutionReleasePolicy': releasePolicy,
         });
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã giao bài cho lớp!')));
       } catch (e) {
@@ -180,6 +283,7 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
                 else
                   ..._classrooms.map((raw) {
                     final c = raw as Map<String, dynamic>;
+                    final cid = (c['id'] as num).toInt();
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
                       child: Padding(
@@ -200,6 +304,11 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
                                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép mã lớp!')));
                                   },
                                 ),
+                                IconButton(
+                                  tooltip: 'Đổi mã tham gia lớp',
+                                  icon: const Icon(Icons.refresh, size: 18),
+                                  onPressed: () => _rotateCode(cid),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 6),
@@ -211,13 +320,18 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
                               children: [
                                 FilledButton.icon(
                                   icon: const Icon(Icons.assignment_add),
-                                  label: const Text('Giao đề cho lớp'),
+                                  label: const Text('Giao đề'),
                                   onPressed: () => _assignExamDialog(c),
                                 ),
                                 OutlinedButton.icon(
+                                  icon: const Icon(Icons.people_outline),
+                                  label: const Text('Thành viên'),
+                                  onPressed: () => _manageMembersDialog(c),
+                                ),
+                                OutlinedButton.icon(
                                   icon: const Icon(Icons.analytics_outlined),
-                                  label: const Text('Thống kê lớp'),
-                                  onPressed: () => context.go('/teacher/analytics?classroomId=${c['id']}'),
+                                  label: const Text('Thống kê'),
+                                  onPressed: () => context.go('/teacher/analytics?classroomId=$cid'),
                                 ),
                               ],
                             ),

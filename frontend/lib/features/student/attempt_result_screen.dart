@@ -106,6 +106,32 @@ class _AttemptResultScreenState extends ConsumerState<AttemptResultScreen> {
                               ),
                               const SizedBox(height: 8),
                               MathTextRenderer(q['promptText']?.toString() ?? ''),
+                              if (((q['studentMediaUrls'] as List?) ?? []).isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: ((q['studentMediaUrls'] as List?) ?? []).map((u) => InkWell(
+                                        onTap: () => showDialog<void>(
+                                          context: context,
+                                          builder: (ctx) => Dialog(
+                                            child: SizedBox(
+                                              width: 640,
+                                              height: 480,
+                                              child: InteractiveViewer(
+                                                maxScale: 4.0,
+                                                child: Image.network(u.toString(), fit: BoxFit.contain),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Chip(
+                                          avatar: Icon(Icons.image, size: 16),
+                                          label: Text('Xem ảnh bài làm'),
+                                        ),
+                                      )).toList(),
+                                ),
+                              ],
                               if ((q['aiFeedback']?.toString() ?? '').isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text('Nhận xét hệ thống/AI: ${q['aiFeedback']}', style: TextStyle(color: Colors.indigo.shade800)),
