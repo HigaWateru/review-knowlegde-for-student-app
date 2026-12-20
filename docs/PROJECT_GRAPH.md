@@ -21,8 +21,8 @@ Tài liệu này tổng hợp **đồ thị kiến trúc & phụ thuộc thực 
 | Thành phần | Số lượng | Chi tiết chính |
 |---|---|---|
 | **Backend Java (Main)** | **83** file `.java` | Spring Boot `3.4.3`, Java `21 LTS`, 9 modules |
-| **Backend Tests** | **5** test class (**12/12 PASS**) | `RuleBasedGraderTest` (4), `AiGradingWorkerTest` (4), `TopicMasteryServiceTest` (2), `EduReviewIntegrationTest` (1), `SecurityAndEdgeCasesIntegrationTest` (1) trên MySQL `8.0.46` |
-| **Database Flyway SQL** | **4** migrations (**20** bảng) | `V1`..`V4` (`InnoDB`, `utf8mb4_unicode_ci`, `DATETIME(3)` UTC, seed 12 lớp & Toán 1, 6) |
+| **Backend Tests** | **6** test class (**13/13 PASS**) | `RuleBasedGraderTest` (4), `AiGradingWorkerTest` (4), `TopicMasteryServiceTest` (2), `EduReviewIntegrationTest` (1), `SecurityAndEdgeCasesIntegrationTest` (1), `ExamMatrixAndExportIntegrationTest` (1) trên MySQL `8.0.46` |
+| **Database Flyway SQL** | **5** migrations (**20** bảng + V5 indexes) | `V1`..`V5` (`InnoDB`, `utf8mb4_unicode_ci`, `DATETIME(3)` UTC, seed 12 lớp & Toán 1, 6, index tối ưu) |
 | **Frontend Dart (Lib)** | **35** file `.dart` | Flutter `3.50.2`, Web Responsive + Android + iOS, **0** `dart:io` leaks |
 | **Frontend Tests** | **4** test file (**8/8 PASS**) | `custom_math_keyboard_test`, `exam_proctor_service_test`, `essay_and_draft_cache_test`, `widget_test` |
 | **CI/CD Workflows** | **4** file `.yml` | `ci-backend`, `ci-frontend`, `cd-vps`, `release-ios` |

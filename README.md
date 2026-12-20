@@ -39,6 +39,7 @@
 | [docs/DEV_LOG.md](./docs/DEV_LOG.md) | Nhật ký thay đổi chi tiết theo mốc thời gian & ngữ cảnh |
 | [docs/PROJECT_GRAPH.md](./docs/PROJECT_GRAPH.md) | 4 sơ đồ Mermaid trực quan & thống kê mã nguồn / Graphify MCP |
 | [docs/project-graph.html](./docs/project-graph.html) | **Bản đồ kiến trúc tương tác offline** (mở trực tiếp bằng trình duyệt) |
+| [docs/VPS_DEPLOY_RUNBOOK.md](./docs/VPS_DEPLOY_RUNBOOK.md) | Cẩm nang triển khai VPS Ubuntu A–Z (UFW, Docker, Nginx, Certbot, Backup/Restore) |
 | [CHANGELOG.md](./CHANGELOG.md) | Lịch sử thay đổi theo chuẩn Keep a Changelog 1.1.0 |
 
 ---

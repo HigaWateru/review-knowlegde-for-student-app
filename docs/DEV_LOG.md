@@ -171,6 +171,35 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 ### Tài liệu tổng hợp
 - Tạo `README.md`, cập nhật `CHANGELOG.md`, `docs/PROJECT_GRAPH.md`, `docs/project-graph.html`.
 
+---
+
+## [2026-12-21 04:27:51 +07:00] — Wave 3 (`v0.4.0`): Flyway V5, Matrix Check, CSV Export, AI Job Monitor & VPS Runbook
+
+### Thay đổi chính (Backend — commit `4d68a9d`)
+- `db/migration/V5__add_performance_indexes.sql`: Thêm 3 composite index (*Expand & Contract* an toàn rollback).
+- `exam/ExamService.java`, `ExamController.java`: Thêm `PATCH /exams/{id}`, `POST /exams/{id}/questions/reorder`, `GET /exams/{id}/matrix-check`, mở rộng `GET /exams/public` lọc `semester`, `examType`, `chapterId`, `q`.
+- `classroom/ClassroomService.java`, `ClassroomController.java`: Thêm `PATCH /classrooms/{id}`, `DELETE /classrooms/{id}/assignments/{assignmentId}` (chặn xóa khi đã có bài nộp).
+- `grading/GradingController.java`, `AiGradingJob.java`, `AiGradingJobRepository.java`: Thêm `GET /assignments/{id}/export-csv` (UTF-8 BOM + `OwnershipGuard`), `GET /admin/ai-jobs`, `POST /admin/ai-jobs/{id}/retry`.
+- `analytics/AnalyticsController.java`: Bổ sung `mostMissedQuestions` (top 5) & `assignmentCompletionRates`.
+- `common/config/DemoDataInitializer.java`: Bổ sung 2 đề Kho chung HK2 (Toán Lớp 1 & Lớp 6).
+- `ExamMatrixAndExportIntegrationTest.java`: **13/13 Backend tests PASS** trên `MySQL 8.0.46`.
+
+### Thay đổi chính (Frontend — commit `93fc35c`)
+- `public_bank_screen.dart` (search `q` + lọc HK1/HK2), `exam_room_screen.dart` (gắn cờ xem lại + nút đồng bộ lại từ `DraftCache`), `attempt_result_screen.dart` (auto-polling 3s khi AI đang chấm).
+- `exam_builder_screen.dart` (sửa câu hỏi, lên/xuống reorder, hiển thị khớp ma trận đề), `teacher_classrooms_screen.dart` (danh sách bài giao trực tiếp + xóa bài giao + lưu trữ lớp), `grading_review_screen.dart` (xuất/sao chép CSV), `teacher_analytics_screen.dart` (tỷ lệ hoàn thành, chuyên đề yếu lớp, câu sai nhiều nhất).
+- `admin_ai_quota_screen.dart` (bảng giám sát AI Grading Jobs + nút retry).
+- **Xác minh Frontend:** `flutter analyze --no-pub` (0 errors/warnings), `flutter test --no-pub` (**8/8 PASS**), `flutter build web --release --no-pub` (**SUCCESS, 47.3s, Wasm dry run succeeded**).
+
+### Live E2E Check `v0.4.0` trên `edu_review_dev` (`MySQL 8.0.46`)
+- `GET /admin/ai-jobs`: `pending=0, succeeded=1, fallback=0, totalTokens=15`
+- `GET /exams/{id}/matrix-check`: `hasTemplate=False, actualTotalScore=10.00`
+- `GET /assignments/1/export-csv`: UTF-8 BOM + header chuẩn (`182 bytes`)
+- `GET /classrooms/{id}/analytics`: `missedQuestions=4, completionRates=2, avgScore=9.50`
+
+### Tài liệu bổ sung
+- Tạo `docs/VPS_DEPLOY_RUNBOOK.md` (A–Z Ubuntu + UFW + Docker + Nginx + Certbot + Backup/Restore + Troubleshooting).
+
+
 
 
 

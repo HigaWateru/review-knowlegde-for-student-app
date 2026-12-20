@@ -27,6 +27,20 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 ## [Unreleased]
 
 ### Added
+- `[DB]` Thêm Flyway migration `V5__add_performance_indexes.sql` (tương thích ngược *Expand & Contract*): bổ sung 3 composite index (`idx_exams_pub_filter`, `idx_aa_attempt_status`, `idx_ai_jobs_status_created`) tối ưu lọc Kho đề chung, chấm điểm và hàng đợi AI.
+- `[BACKEND]` Wave 3 (`v0.4.0`):
+  - `PATCH /api/v1/exams/{id}` (sửa metadata đề), `POST /api/v1/exams/{id}/questions/reorder` (sắp xếp lại câu hỏi), `GET /api/v1/exams/{id}/matrix-check` (đối chiếu cấu trúc đề với `exam_templates`, FR-CUR-02).
+  - Nâng cấp `GET /api/v1/exams/public` hỗ trợ lọc theo `semester`, `examType`, `chapterId` và tìm kiếm từ khóa `q`.
+  - `PATCH /api/v1/classrooms/{id}` (đổi tên / lưu trữ lớp) và `DELETE /api/v1/classrooms/{id}/assignments/{assignmentId}` (chặn xóa khi đã có bài nộp).
+  - `GET /api/v1/assignments/{assignmentId}/export-csv` (xuất bảng điểm CSV chuẩn UTF-8 BOM, bảo vệ bằng `OwnershipGuard`, FR-ANA-03).
+  - Mở rộng `GET /api/v1/classrooms/{id}/analytics` với `mostMissedQuestions` (top 5 câu sai nhiều nhất) và `assignmentCompletionRates` (tỷ lệ hoàn thành theo bài giao).
+  - `GET /api/v1/admin/ai-jobs` & `POST /api/v1/admin/ai-jobs/{jobId}/retry` (giám sát token, trạng thái, lý do lỗi và chạy lại job AI lỗi/fallback).
+  - Bổ sung seed 2 đề Kho chung Học kỳ 2 (Toán Lớp 1 & Lớp 6) trong `DemoDataInitializer` và test suite **`ExamMatrixAndExportIntegrationTest`** — **13/13 Backend tests PASS trên MySQL `8.0.46`**.
+- `[FRONTEND]` Wave 3 (`v0.4.0`):
+  - Học sinh: thanh tìm kiếm `q` & lọc `Cả năm / HK1 / HK2` (`public_bank_screen.dart`), nút **Gắn cờ xem lại** & **Đồng bộ lại ngay** từ `DraftCache` (`exam_room_screen.dart`), **Auto-polling 3 giây** khi AI đang chấm tự luận (`attempt_result_screen.dart`).
+  - Giáo viên: **Sửa câu hỏi**, **Lên/Xuống reorder**, banner **kiểm tra khớp ma trận đề** (`exam_builder_screen.dart`), danh sách bài giao trực tiếp + xóa bài giao + lưu trữ lớp (`teacher_classrooms_screen.dart`), nút **Xuất CSV bảng điểm** (`grading_review_screen.dart`), thẻ **Tỷ lệ hoàn thành**, **Chuyên đề yếu của lớp** & **Câu sai nhiều nhất** (`teacher_analytics_screen.dart`).
+  - Admin: **Bảng giám sát AI Grading Jobs** + nút **Thử lại** (`admin_ai_quota_screen.dart`).
+- `[DOCS]` Thêm cẩm nang triển khai VPS thực chiến [docs/VPS_DEPLOY_RUNBOOK.md](./docs/VPS_DEPLOY_RUNBOOK.md) (Hardening UFW/Fail2ban, Docker, `.env.prod`, Certbot SSL, cron backup/restore MySQL, GitHub Secrets, xử lý sự cố).
 - `[BACKEND]` Bổ sung API bảo mật & hoàn thiện nghiệp vụ SRS: `POST /auth/change-password`, `POST /auth/logout`, `POST /admin/users` (FR-AUTH-02, FR-AUTH-03), `POST /exams/{id}/withdraw-review`, `POST /admin/exams/{id}/archive` (FR-REV-01, FR-REV-02), `GET /attempts/{id}/session` khôi phục phiên `IN_PROGRESS` (tự resume khi gọi `/attempts/start` trùng bài giao đang mở), và trả kèm `studentMediaUrls` / `promptMediaUrls` đã resolve public URL qua `ObjectStorageService`.
 - `[BACKEND]` Bổ sung 2 test suite mới: `TopicMasteryServiceTest` (2 tests) và `SecurityAndEdgeCasesIntegrationTest` (IDOR giữa GV/HS, khóa user thu hồi JWT `401`, đổi mật khẩu/logout, `AFTER_DUE_DATE` ẩn đáp án, `OPEN` không ghi vi phạm, `CLOSED` quá hạn tự nộp `409 EXAM_ATTEMPT_EXPIRED`, rút duyệt/lưu trữ đề + `exam_review_logs`, từ chối file sai MIME/quá 5MB) — **12/12 tests PASS trên MySQL `8.0.46`**.
 - `[FRONTEND]` Nâng cấp toàn diện UX cho cả 3 vai trò:
