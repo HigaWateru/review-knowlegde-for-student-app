@@ -2,7 +2,7 @@
 
 - **Phiên bản tài liệu:** 1.0.0
 - **Ngày cập nhật:** 2026-12-16
-- **Trạng thái hiện tại:** Hoàn thành tài liệu thiết kế nền tảng (Chưa bắt đầu Phase 0)
+- **Trạng thái hiện tại:** Đã hoàn thiện MVP Phase 0–5 & kiểm thử Live E2E (nhánh `feat/ai-driven-mvp`) — sẵn sàng pilot & deploy VPS (Phase 6)
 - **Tài liệu liên quan:** [SRS.md](./SRS.md) | [SPEC.md](./SPEC.md) | [AGENTS.md](../AGENTS.md) | [CHANGELOG.md](../CHANGELOG.md)
 
 ---
@@ -21,13 +21,13 @@ flowchart LR
 
 | Giai đoạn | Trọng tâm | Trạng thái | Phụ thuộc |
 |---|---|---|---|
-| **Phase 0** | Khởi tạo repo Flutter (Web+Mobile), Spring Boot 3, MySQL 8, MinIO, CI | Hoàn thành hạ tầng (đang triển khai code) | - |
-| **Phase 1** | Auth JWT 3 role, Admin duyệt GV, Khung 12 lớp & Seed Toán Lớp 1, 6 | Chưa bắt đầu | Phase 0 |
-| **Phase 2** | Lớp học, Soạn câu hỏi LaTeX/Ảnh, Kho lớp (GV) & Duyệt Kho chung (Admin) | Chưa bắt đầu | Phase 1 |
-| **Phase 3** | Màn hình làm bài Mở/Đóng, Math Keyboard, Canvas, Ảnh chụp, Giám sát | Chưa bắt đầu | Phase 2 |
-| **Phase 4** | Hybrid Grading (`AUTO_RULE` + AI Gemini qua `AiGradingGateway` + GV chấm/ghi đè) | Chưa bắt đầu | Phase 3 |
-| **Phase 5** | Kết quả, Lời giải mẫu, Phân tích điểm yếu & Gợi ý ôn tập, Dashboard GV/Admin | Chưa bắt đầu | Phase 4 |
-| **Phase 6** | Kiểm thử E2E, Bảo mật, Pilot thực tế Toán Lớp 1 & 6 → MVP `v1.0.0` | Chưa bắt đầu | Phase 5 |
+| **Phase 0** | Khởi tạo repo Flutter (Web+Mobile), Spring Boot 3, MySQL 8, MinIO, CI | Hoàn thành (Đã xác minh) | - |
+| **Phase 1** | Auth JWT 3 role, Admin duyệt GV, Khung 12 lớp & Seed Toán Lớp 1, 6 | Hoàn thành (Đã xác minh) | Phase 0 |
+| **Phase 2** | Lớp học, Soạn câu hỏi LaTeX/Ảnh, Kho lớp (GV) & Duyệt Kho chung (Admin) | Hoàn thành (Đã xác minh) | Phase 1 |
+| **Phase 3** | Màn hình làm bài Mở/Đóng, Math Keyboard, Canvas, Ảnh chụp, Giám sát | Hoàn thành (Đã xác minh) | Phase 2 |
+| **Phase 4** | Hybrid Grading (`AUTO_RULE` + AI Gemini qua `AiGradingGateway` + GV chấm/ghi đè) | Hoàn thành (Đã xác minh) | Phase 3 |
+| **Phase 5** | Kết quả, Lời giải mẫu, Phân tích điểm yếu & Gợi ý ôn tập, Dashboard GV/Admin | Hoàn thành (Đã xác minh) | Phase 4 |
+| **Phase 6** | Kiểm thử E2E, Bảo mật, Pilot thực tế Toán Lớp 1 & 6 → MVP `v1.0.0` | Đã pass E2E API; chờ deploy VPS & Pilot thật | Phase 5 |
 
 ---
 

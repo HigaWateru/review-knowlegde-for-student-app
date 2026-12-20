@@ -111,5 +111,30 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 - `flutter test --no-pub`: **5/5 PASSED**.
 - `flutter build web --release --no-pub`: **SUCCESS** (97.2s, **Wasm dry run succeeded** — không rò rỉ `dart:io`).
 
+---
+
+## [2026-12-21 04:09:12 +07:00] — E2E Live Smoke Test 11 bước trên `MySQL80` (`edu_review_dev`)
+
+### Ngữ cảnh
+- Chạy thực tế file JAR Spring Boot `edu-review-backend-0.2.0.jar` ở profile `dev` (port `18080`) kết nối trực tiếp vào `MySQL80` (`edu_review_dev`, MySQL `8.0.46`) để xác minh toàn bộ luồng nghiệp vụ end-to-end với dữ liệu demo seed từ `DemoDataInitializer`.
+
+### Phát hiện trong quá trình test live
+1. **Timing seed BCrypt(12):** Tomcat mở cổng `18080` & `/actuator/health = UP` trước khi `ApplicationRunner` (`DemoDataInitializer`) hoàn tất băm BCrypt(12) cho 5 tài khoản demo. Khi đợi dòng log `Seeded demo accounts`, toàn bộ dữ liệu demo (`admin`, `teacher1`, `teacher_pending`, `student1`, `student6`, lớp `TOAN1A`, `TOAN6A`, đề Kho chung Lớp 1 & Lớp 6, đề chờ duyệt) xuất hiện đầy đủ.
+2. **PowerShell UTF-8 body:** Lần gọi đầu tiên với chuỗi tiếng Việt không ép UTF-8 bytes trên PowerShell `5.1` gây lỗi decode JSON `500` tại `PUT /attempt-answers/{id}/grade`; gửi đúng `[System.Text.Encoding]::UTF8.GetBytes(...)` kèm `charset=utf-8` chạy sạch 100%.
+
+### Kết quả 11/11 bước Live E2E (`PASSED`)
+1. `GET /actuator/health`: **`UP`**
+2. `GET /admin/analytics/overview`: `students=2, teachers=2, pendingTeachers=1, pendingReviewExams=1, publishedPublicExams=2, aiQuota=0/500`
+3. `GET /curriculum/grades`: `Lớp 1, Lớp 6` (từ khung 12 lớp seed trong `V4`)
+4. `GET /classrooms/teaching` (`teacher1`): `Toán 6A1 - HK1` (`joinCode=TOAN6A`), tìm thấy bài giao `CLOSED` (`assignmentId=1`)
+5. `POST /attempts/start` (`student6`, `CLOSED`): Attempt `#1`, `serverDeadlineAt=2026-12-20T21:23:47.054816Z`, **`answerLeaked=False`** (không rò rỉ `answerKey`/`referenceAnswer`/`correctOption`/`solutionExplanation`)
+6. `POST /attempts/1/proctor-events` (`TAB_HIDDEN`, `WEB`): `recorded=True, violationCount=1`
+7. `POST /attempts/1/submit`: `status=GRADING, autoScore=6.00/10.00`
+8. Sau khi `AiGradingWorker` chạy nền: `status=GRADED, totalScore=9.20/10.00, Q4=AI_GRADED (3.20/4.0, conf=0.780)`
+9. `PUT /attempt-answers/{q4}/grade` (`teacher1`): **`status=TEACHER_OVERRIDDEN, score=3.50`**
+10. `GET /students/me/weaknesses` (`student6`): **`4 topics tracked`** trong `student_topic_mastery`
+11. `GET /attempts/1/result`: **`9.50/10.00`** (`Q4=TEACHER_OVERRIDDEN`) — tự động tính lại tổng điểm chính xác sau khi GV ghi đè!
+
+
 
 
