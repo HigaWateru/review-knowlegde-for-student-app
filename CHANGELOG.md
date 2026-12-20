@@ -31,6 +31,8 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 - `[DOCS]` Bổ sung hướng dẫn cấu hình kết nối & kiểm thử trên thiết bị thật (iOS/Android ↔ Local Backend qua IP LAN hoặc HTTPS Tunnel + Nginx local proxy, tách `MINIO_INTERNAL_ENDPOINT` và `MINIO_PUBLIC_ENDPOINT`) trong [docs/SPEC.md](./docs/SPEC.md) (§7.2, §7.4).
 - `[DOCS]` Khởi tạo [docs/AI_DRIVEN_WORKFLOW.md](./docs/AI_DRIVEN_WORKFLOW.md) (quy trình AI-Driven + Ma trận truy vết `FR-*` ↔ Code ↔ Test) và [docs/DEV_LOG.md](./docs/DEV_LOG.md) (nhật ký thay đổi theo thời gian thực).
 - `[INFRA]` Hoàn thiện Phase 0: `.gitignore`, `.env.example`, `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, Nginx dev/prod, script deploy/auto-rollback & backup MySQL, `backend/Dockerfile`, `frontend/Dockerfile`, và 4 GitHub Actions workflows (`ci-backend.yml`, `ci-frontend.yml`, `cd-vps.yml`, `release-ios.yml`) (SPEC §7.4, §8).
+- `[BACKEND]` Triển khai hoàn chỉnh Spring Boot 3.4.3 (Java 21) Modular Monolith gồm 9 modules (`common`, `auth`, `curriculum`, `classroom`, `exam`, `attempt`, `grading`, `analytics`, `storage`), 4 Flyway migrations (20 bảng MySQL 8.0+ `utf8mb4_unicode_ci` + seed 12 lớp kích hoạt Toán Lớp 1 & 6), `DemoDataInitializer`, và pass 9/9 unit + integration tests trên MySQL `8.0.46` (FR-AUTH, FR-CUR, FR-CLS, FR-EXM, FR-REV, FR-ATT, FR-GRD, FR-ANA).
+- `[AI]` Cài đặt cổng `AiGradingGateway` + `GeminiAiGradingGateway` (đối chiếu đáp án mẫu, hỗ trợ ảnh/LaTeX, fallback cục bộ khi chưa có `GEMINI_API_KEY`) và `AiGradingWorker` bất đồng bộ có kiểm tra quota, retry 3 lần, fallback `PENDING_MANUAL_REVIEW` và clamp điểm (SPEC §6.2).
 
 ### Changed
 - *(Chưa có thay đổi mới)*

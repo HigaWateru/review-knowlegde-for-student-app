@@ -1,0 +1,26 @@
+#!/bin/sh
+# Minimal portable Maven Wrapper script using local cache or Apache Maven 3.9.9
+set -eu
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+MAVEN_VERSION="3.9.9"
+DIST_DIR="${HOME}/.m2/wrapper/dists/apache-maven-${MAVEN_VERSION}"
+MVN_BIN="${DIST_DIR}/apache-maven-${MAVEN_VERSION}/bin/mvn"
+
+if command -v mvn >/dev/null 2>&1; then
+  exec mvn "$@"
+fi
+
+if [ ! -x "${MVN_BIN}" ]; then
+  mkdir -p "${DIST_DIR}"
+  TMP_ZIP="${DIST_DIR}/apache-maven-${MAVEN_VERSION}-bin.zip"
+  URL="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.zip"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "${URL}" -o "${TMP_ZIP}"
+  else
+    wget -qO "${TMP_ZIP}" "${URL}"
+  fi
+  unzip -q -o "${TMP_ZIP}" -d "${DIST_DIR}"
+  rm -f "${TMP_ZIP}"
+fi
+
+exec "${MVN_BIN}" "$@"

@@ -47,3 +47,38 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 ### Quyết định kỹ thuật
 - Trong `infra/docker-compose.prod.yml`, cổng `8080` của `backend` chỉ bind `127.0.0.1:8080:8080` để script deploy probe `/actuator/health` cục bộ trên VPS mà không mở cổng ra internet.
 
+---
+
+## [2026-12-21 04:00:56 +07:00] — Hoàn thành Backend Spring Boot 3.4.3 + MySQL 8.0 + Flyway & Pass 9/9 Tests
+
+### Ngữ cảnh
+- Triển khai toàn bộ các module Backend theo `docs/SPEC.md §2, §4, §5, §6` và xác minh trực tiếp trên dịch vụ `MySQL80` (`edu_review_test`, MySQL `8.0.46`).
+
+### Thay đổi chính (83 Java source files + 4 Flyway SQL + 3 test suites)
+- **Maven Wrapper & Config:** `backend/pom.xml`, `backend/mvnw`, `backend/mvnw.cmd` (Apache Maven `3.9.9` + Java `21 LTS`), `application*.yml` (`dev`, `test`, `prod`).
+- **Flyway Migrations (20 bảng `InnoDB` `utf8mb4_unicode_ci` `DATETIME(3)` UTC):**
+  - `V1__init_auth_and_curriculum.sql`: `grades`, `subjects`, `grade_subjects`, `chapters`, `topics`, `exam_templates`, `users`, `refresh_tokens`.
+  - `V2__init_classroom_and_exam.sql`: `classrooms`, `classroom_members`, `exams`, `exam_questions`, `exam_review_logs`, `classroom_assignments`.
+  - `V3__init_attempt_grading_analytics.sql`: `exam_attempts`, `attempt_answers`, `proctor_events`, `ai_grading_jobs`, `ai_quota_configs`, `student_topic_mastery`.
+  - `V4__seed_curriculum_and_demo_data.sql`: Seed khung 12 lớp (bật Toán Lớp 1 & Lớp 6 theo CT GDPT 2018), ma trận đề mẫu, hạn mức AI mặc định.
+- **Modules Backend (`com.eduplatform.backend.*`):**
+  - `common`: `ApiResponse`, `ErrorResponse`, `ErrorCode`, `GlobalExceptionHandler`, `JwtService`, `JwtAuthenticationFilter`, `SecurityConfig`, `OwnershipGuard`, `DemoDataInitializer` (profile `dev`).
+  - `auth`: Đăng ký (HS `ACTIVE`, GV `PENDING_APPROVAL`), Login/Refresh JWT, Admin duyệt GV / khóa tài khoản (thu hồi refresh token).
+  - `curriculum`, `classroom`, `exam` (ranh giới `CLASS_BANK` toàn quyền GV vs `PUBLIC_BANK` qua `PENDING_REVIEW` → Admin duyệt/từ chối + `exam_review_logs`; ép buộc `reference_answer` cho `AI_ASSISTED`).
+  - `attempt`: Snapshot bất biến vào `attempt_answers.question_snapshot`, không lộ đáp án khi `IN_PROGRESS`, `server_deadline_at` + auto-submit scheduler, `proctor_events` chỉ ghi khi `CLOSED`.
+  - `grading`: `RuleBasedGrader` (4 dạng tự chấm), `AiGradingGateway` + `GeminiAiGradingGateway` (gọi Gemini Multimodal REST hoặc đối chiếu cục bộ dev khi chưa có API key), `AiGradingWorker` (quota, retry 3 lần, fallback `PENDING_MANUAL_REVIEW`, clamp score), `GradingController` (`TEACHER_OVERRIDDEN`, Admin AI Quota).
+  - `analytics`: `TopicMasteryService` (`is_weak` khi `< 60%` & `>= 3` câu, gợi ý tối đa 3 đề `PUBLIC_BANK` `PUBLISHED`), thống kê lớp & Admin overview.
+  - `storage`: `ObjectStorageService` (hỗ trợ cả `s3`/MinIO tách `MINIO_INTERNAL_ENDPOINT`/`MINIO_PUBLIC_ENDPOINT` và `local` dev mode).
+
+### Sự cố phát hiện & Cách xử lý (AI-Driven Verification Loop)
+- **Lỗi 1:** `mvnw.cmd` bị vỡ dấu nháy khi gọi PowerShell lần đầu → đã tải Maven `3.9.9` vào cache wrapper và sửa lại quoting `$env:DIST_DIR` trong `mvnw.cmd`.
+- **Lỗi 2:** Hibernate `6.6.8` `ddl-auto: validate` báo lệch kiểu `tinyint unsigned` vs `integer` tại `ai_grading_jobs.retry_count` → bổ sung `@JdbcTypeCode(SqlTypes.TINYINT)` trên 6 trường entity (`retryCount`, `levelNumber`, `semester` ×3, `maxAttempts`).
+- **Lỗi 3:** Hibernate `ddl-auto: validate` báo lệch kiểu `enum` vs `varchar` → bổ sung `columnDefinition = "ENUM(...)"` khớp 100% Flyway SQL trên 12 entity.
+
+### Kết quả kiểm thử (`.\mvnw.cmd test -B` trên MySQL `8.0.46`)
+- `RuleBasedGraderTest`: **4/4 PASSED**
+- `AiGradingWorkerTest`: **4/4 PASSED**
+- `EduReviewIntegrationTest` (chạy trên MySQL 8 thật): **1/1 PASSED**
+- **Tổng:** `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS` (20.6s).
+
+
