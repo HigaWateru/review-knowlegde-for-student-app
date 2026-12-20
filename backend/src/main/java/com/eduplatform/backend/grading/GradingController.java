@@ -15,6 +15,9 @@ import com.eduplatform.backend.storage.ObjectStorageService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 
@@ -35,6 +39,7 @@ public class GradingController {
     private final UserRepository userRepo;
     private final OwnershipGuard ownershipGuard;
     private final AiGradingWorker aiWorker;
+    private final AiGradingJobRepository aiJobRepo;
     private final AiQuotaConfigRepository quotaRepo;
     private final ObjectStorageService storageService;
     private final JsonHelper jsonHelper;
@@ -42,7 +47,8 @@ public class GradingController {
     public GradingController(ClassroomAssignmentRepository assignmentRepo, ExamAttemptRepository attemptRepo,
                              AttemptAnswerRepository answerRepo, ProctorEventRepository proctorRepo,
                              UserRepository userRepo, OwnershipGuard ownershipGuard,
-                             AiGradingWorker aiWorker, AiQuotaConfigRepository quotaRepo,
+                             AiGradingWorker aiWorker, AiGradingJobRepository aiJobRepo,
+                             AiQuotaConfigRepository quotaRepo,
                              ObjectStorageService storageService, JsonHelper jsonHelper) {
         this.assignmentRepo = assignmentRepo;
         this.attemptRepo = attemptRepo;
@@ -51,6 +57,7 @@ public class GradingController {
         this.userRepo = userRepo;
         this.ownershipGuard = ownershipGuard;
         this.aiWorker = aiWorker;
+        this.aiJobRepo = aiJobRepo;
         this.quotaRepo = quotaRepo;
         this.storageService = storageService;
         this.jsonHelper = jsonHelper;
@@ -71,6 +78,11 @@ public class GradingController {
                                     BigDecimal totalScore, BigDecimal maxScore, int violationCount,
                                     List<ProctorLogView> proctorLogs, List<GradingAnswerView> answers) {}
     public record UpdateQuotaRequest(@NotNull Integer dailyLimit, @NotNull Integer monthlyLimit) {}
+    public record AiJobItemView(Long id, Long attemptAnswerId, String status, int retryCount,
+                                String providerName, int tokensUsed, String errorMessage,
+                                Instant createdAt, Instant updatedAt) {}
+    public record AiJobsMonitorView(long pendingCount, long succeededCount, long fallbackCount,
+                                    long failedCount, long totalTokensUsed, List<AiJobItemView> jobs) {}
 
     @GetMapping("/assignments/{assignmentId}/submissions")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
@@ -200,5 +212,95 @@ public class GradingController {
         q.setDailyLimit(Math.max(0, req.dailyLimit()));
         q.setMonthlyLimit(Math.max(0, req.monthlyLimit()));
         return ApiResponse.ok(quotaRepo.save(q));
+    }
+
+    @GetMapping("/assignments/{assignmentId}/export-csv")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> exportSubmissionsCsv(@PathVariable Long assignmentId,
+                                                       @AuthenticationPrincipal CurrentUser user) {
+        ClassroomAssignment a = assignmentRepo.findById(assignmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        ownershipGuard.requireTeachingClassroom(a.getClassroomId(), user);
+
+        List<ExamAttempt> attempts = attemptRepo.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId);
+        Map<Long, User> userMap = new HashMap<>();
+        userRepo.findAllById(attempts.stream().map(ExamAttempt::getStudentId).distinct().toList())
+                .forEach(u -> userMap.put(u.getId(), u));
+
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("STT,Username,HoTen,TrangThai,DiemTuCham,DiemAiGv,TongDiem,DiemToiDa,SoLanRoiTab,ThoiDiemNop\n");
+        int idx = 1;
+        for (ExamAttempt at : attempts) {
+            User u = userMap.get(at.getStudentId());
+            String username = u != null ? csvEscape(u.getUsername()) : "";
+            String fullName = u != null ? csvEscape(u.getFullName()) : "";
+            sb.append(idx++).append(',')
+              .append(username).append(',')
+              .append(fullName).append(',')
+              .append(at.getStatus()).append(',')
+              .append(at.getAutoScore()).append(',')
+              .append(at.getManualOrAiScore()).append(',')
+              .append(at.getTotalScore()).append(',')
+              .append(at.getMaxScore()).append(',')
+              .append(at.getViolationCount()).append(',')
+              .append(at.getSubmittedAt() != null ? at.getSubmittedAt().toString() : "")
+              .append('\n');
+        }
+        byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bang-diem-" + assignmentId + ".csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(bytes);
+    }
+
+    @GetMapping("/admin/ai-jobs")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public ApiResponse<AiJobsMonitorView> listAiJobs() {
+        List<AiGradingJob> jobs = aiJobRepo.findTop50ByOrderByCreatedAtDesc();
+        long totalTokens = jobs.stream().mapToLong(AiGradingJob::getTokensUsed).sum();
+        List<AiJobItemView> items = jobs.stream().map(j -> new AiJobItemView(
+                j.getId(), j.getAttemptAnswerId(), j.getStatus(), j.getRetryCount(),
+                j.getProviderName(), j.getTokensUsed(), j.getErrorMessage(),
+                j.getCreatedAt(), j.getUpdatedAt()
+        )).toList();
+        return ApiResponse.ok(new AiJobsMonitorView(
+                aiJobRepo.countByStatus("PENDING"),
+                aiJobRepo.countByStatus("SUCCEEDED"),
+                aiJobRepo.countByStatus("FALLBACK_MANUAL"),
+                aiJobRepo.countByStatus("FAILED"),
+                totalTokens,
+                items
+        ));
+    }
+
+    @PostMapping("/admin/ai-jobs/{jobId}/retry")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ApiResponse<AiJobItemView> retryAiJob(@PathVariable Long jobId) {
+        AiGradingJob job = aiJobRepo.findById(jobId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        job.setStatus("PENDING");
+        job.setRetryCount(0);
+        job.setNextRetryAt(Instant.now());
+        job.setErrorMessage(null);
+        job = aiJobRepo.save(job);
+        aiWorker.processSingleJob(job.getId());
+        job = aiJobRepo.findById(jobId).orElse(job);
+        return ApiResponse.ok(new AiJobItemView(
+                job.getId(), job.getAttemptAnswerId(), job.getStatus(), job.getRetryCount(),
+                job.getProviderName(), job.getTokensUsed(), job.getErrorMessage(),
+                job.getCreatedAt(), job.getUpdatedAt()
+        ));
+    }
+
+    private String csvEscape(String value) {
+        if (value == null) return "";
+        String escaped = value.replace("\"", "\"\"");
+        if (escaped.contains(",") || escaped.contains("\"") || escaped.contains("\n")) {
+            return "\"" + escaped + "\"";
+        }
+        return escaped;
     }
 }

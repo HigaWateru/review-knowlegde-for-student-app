@@ -21,8 +21,12 @@ public class ExamController {
 
     @GetMapping("/exams/public")
     public ApiResponse<List<ExamService.ExamSummaryView>> listPublic(
-            @RequestParam(required = false) Long gradeSubjectId) {
-        return ApiResponse.ok(examService.listPublicPublished(gradeSubjectId));
+            @RequestParam(required = false) Long gradeSubjectId,
+            @RequestParam(required = false) Integer semester,
+            @RequestParam(required = false) String examType,
+            @RequestParam(required = false) Long chapterId,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(examService.listPublicPublished(gradeSubjectId, semester, examType, chapterId, q));
     }
 
     @GetMapping("/exams/mine")
@@ -44,6 +48,29 @@ public class ExamController {
     public ApiResponse<ExamService.ExamSummaryView> create(@AuthenticationPrincipal CurrentUser user,
                                                            @Valid @RequestBody ExamService.CreateExamRequest req) {
         return ApiResponse.ok(examService.createExam(user, req));
+    }
+
+    @PatchMapping("/exams/{id}")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<ExamService.ExamSummaryView> updateExam(@PathVariable Long id,
+                                                               @AuthenticationPrincipal CurrentUser user,
+                                                               @RequestBody ExamService.UpdateExamRequest req) {
+        return ApiResponse.ok(examService.updateExam(id, user, req));
+    }
+
+    @PostMapping("/exams/{id}/questions/reorder")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<List<ExamService.QuestionDetailView>> reorderQuestions(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CurrentUser user,
+            @Valid @RequestBody ExamService.ReorderQuestionsRequest req) {
+        return ApiResponse.ok(examService.reorderQuestions(id, user, req.questionIds()));
+    }
+
+    @GetMapping("/exams/{id}/matrix-check")
+    public ApiResponse<ExamService.MatrixCheckView> matrixCheck(@PathVariable Long id,
+                                                                @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(examService.checkMatrix(id, user));
     }
 
     @PostMapping("/exams/{id}/questions")

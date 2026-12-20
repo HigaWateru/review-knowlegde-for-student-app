@@ -1,5 +1,6 @@
 package com.eduplatform.backend.classroom;
 
+import com.eduplatform.backend.attempt.ExamAttemptRepository;
 import com.eduplatform.backend.auth.User;
 import com.eduplatform.backend.auth.UserRepository;
 import com.eduplatform.backend.auth.UserRole;
@@ -29,6 +30,7 @@ public class ClassroomService {
     private final ClassroomRepository classroomRepo;
     private final ClassroomMemberRepository memberRepo;
     private final ClassroomAssignmentRepository assignmentRepo;
+    private final ExamAttemptRepository attemptRepo;
     private final ExamRepository examRepo;
     private final UserRepository userRepo;
     private final OwnershipGuard ownershipGuard;
@@ -36,18 +38,21 @@ public class ClassroomService {
     public ClassroomService(ClassroomRepository classroomRepo,
                             ClassroomMemberRepository memberRepo,
                             ClassroomAssignmentRepository assignmentRepo,
+                            ExamAttemptRepository attemptRepo,
                             ExamRepository examRepo,
                             UserRepository userRepo,
                             OwnershipGuard ownershipGuard) {
         this.classroomRepo = classroomRepo;
         this.memberRepo = memberRepo;
         this.assignmentRepo = assignmentRepo;
+        this.attemptRepo = attemptRepo;
         this.examRepo = examRepo;
         this.userRepo = userRepo;
         this.ownershipGuard = ownershipGuard;
     }
 
     public record CreateClassroomRequest(@NotNull Long gradeSubjectId, @NotBlank String name, String schoolYear) {}
+    public record UpdateClassroomRequest(String name, String schoolYear, String status) {}
     public record JoinClassroomRequest(@NotBlank String joinCode) {}
     public record AddMemberRequest(@NotBlank String usernameOrEmail) {}
     public record CreateAssignmentRequest(
@@ -92,6 +97,32 @@ public class ClassroomService {
         if (memberships.isEmpty()) return List.of();
         List<Long> ids = memberships.stream().map(ClassroomMember::getClassroomId).toList();
         return classroomRepo.findAllById(ids).stream().map(this::toView).toList();
+    }
+
+    @Transactional
+    public ClassroomView update(Long classroomId, CurrentUser teacher, UpdateClassroomRequest req) {
+        Classroom c = ownershipGuard.requireTeachingClassroom(classroomId, teacher);
+        if (req.name() != null && !req.name().isBlank()) c.setName(req.name().trim());
+        if (req.schoolYear() != null && !req.schoolYear().isBlank()) c.setSchoolYear(req.schoolYear().trim());
+        if (req.status() != null && (req.status().equals("ACTIVE") || req.status().equals("ARCHIVED"))) {
+            c.setStatus(req.status());
+        }
+        return toView(classroomRepo.save(c));
+    }
+
+    @Transactional
+    public void deleteAssignment(Long classroomId, Long assignmentId, CurrentUser teacher) {
+        ownershipGuard.requireTeachingClassroom(classroomId, teacher);
+        ClassroomAssignment a = assignmentRepo.findById(assignmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy bài giao."));
+        if (!a.getClassroomId().equals(classroomId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (!attemptRepo.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId).isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
+                    "Không thể xóa bài giao đã có học sinh làm bài.");
+        }
+        assignmentRepo.delete(a);
     }
 
     @Transactional

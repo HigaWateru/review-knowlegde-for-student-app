@@ -139,6 +139,31 @@ public class DemoDataInitializer implements ApplicationRunner {
                 "Bước 1: $2x = 11 + 5 = 16$ (2đ).\nBước 2: $x = 16 : 2 = 8$ (2đ).\nKết luận: $x = 8$.");
         recalcExam(exam6);
 
+        // Semester 2 Public Bank Exams (for semester filtering demo)
+        Exam exam1Hk2 = createExam(admin.getId(), gs1.getId(), c1List.get(Math.min(3, c1List.size() - 1)).getId(), BankType.PUBLIC_BANK, null,
+                "Đề Ôn tập Học kỳ 2 — Toán Lớp 1 (Số đến 100)", "Ôn tập các số có 2 chữ số, cộng trừ không nhớ và đo độ dài.", 2, 35, ExamStatus.PUBLISHED);
+        addQ(exam1Hk2.getId(), t1List.get(Math.min(5, t1List.size() - 1)).getId(), 1, QuestionType.SINGLE_CHOICE, GradingMode.AUTO_RULE, "5.00",
+                "Số gồm 4 chục và 5 đơn vị viết là:",
+                Map.of("options", List.of(Map.of("key", "A", "text", "54"), Map.of("key", "B", "text", "45"), Map.of("key", "C", "text", "405"))),
+                Map.of("correctOption", "B"), null, "4 chục là 40, thêm 5 đơn vị là 45.");
+        addQ(exam1Hk2.getId(), t1List.get(Math.min(6, t1List.size() - 1)).getId(), 2, QuestionType.FILL_IN_BLANK, GradingMode.AUTO_RULE, "5.00",
+                "Tính nhẩm: $30 + 25 = ?$", Map.of("placeholder", "Nhập số..."), Map.of("acceptedValues", List.of("55")), null, "30 + 20 = 50, thêm 5 bằng 55.");
+        recalcExam(exam1Hk2);
+
+        Exam exam6Hk2 = createExam(teacher.getId(), gs6.getId(), c6List.get(Math.min(3, c6List.size() - 1)).getId(), BankType.PUBLIC_BANK, null,
+                "Đề Ôn tập Học kỳ 2 — Toán Lớp 6 (Phân số & Xác suất)", "Tổng hợp kiến thức phân số, số thập phân, hình học trực quan và xác suất thực nghiệm.", 2, 60, ExamStatus.PUBLISHED);
+        addQ(exam6Hk2.getId(), t6List.get(Math.min(5, t6List.size() - 1)).getId(), 1, QuestionType.SINGLE_CHOICE, GradingMode.AUTO_RULE, "4.00",
+                "Rút gọn phân số $\\frac{18}{24}$ về phân số tối giản:",
+                Map.of("options", List.of(Map.of("key", "A", "text", "$\\frac{3}{4}$"), Map.of("key", "B", "text", "$\\frac{6}{8}$"), Map.of("key", "C", "text", "$\\frac{9}{12}$"))),
+                Map.of("correctOption", "A"), null, "Chia cả tử và mẫu cho ƯCLN(18,24) = 6 được $\\frac{3}{4}$.");
+        addQ(exam6Hk2.getId(), t6List.get(Math.min(6, t6List.size() - 1)).getId(), 2, QuestionType.FILL_IN_BLANK, GradingMode.AUTO_RULE, "3.00",
+                "Đổi $\\frac{3}{5}$ ra số thập phân:", Map.of("placeholder", "Ví dụ: 0.6"), Map.of("acceptedValues", List.of("0.6", "0,6")), null, "$3 : 5 = 0.6$.");
+        addQ(exam6Hk2.getId(), t6List.get(Math.min(7, t6List.size() - 1)).getId(), 3, QuestionType.SHORT_ANSWER, GradingMode.AI_ASSISTED, "3.00",
+                "Một hình chữ nhật có chiều dài $8\\text{ cm}$, chiều rộng $5\\text{ cm}$. Tính diện tích hình chữ nhật đó.",
+                Map.of("hint", "Ghi rõ công thức và đơn vị"), null, "Diện tích hình chữ nhật là 8 × 5 = 40 cm².",
+                "S = dài × rộng = 8 × 5 = 40 (cm²).");
+        recalcExam(exam6Hk2);
+
         // One pending review exam for Admin queue demo
         Exam pendingExam = createExam(teacher.getId(), gs6.getId(), c6List.get(1).getId(), BankType.PUBLIC_BANK, null,
                 "Đề Chuyên đề ƯCLN & BCNN — Toán 6 (Chờ Admin duyệt)", "Đề đóng góp Kho chung đang chờ phê duyệt.", 1, 45, ExamStatus.PENDING_REVIEW);

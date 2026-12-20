@@ -7,6 +7,8 @@ import com.eduplatform.backend.common.exception.BusinessException;
 import com.eduplatform.backend.common.exception.ErrorCode;
 import com.eduplatform.backend.common.security.CurrentUser;
 import com.eduplatform.backend.common.security.OwnershipGuard;
+import com.eduplatform.backend.curriculum.ExamTemplate;
+import com.eduplatform.backend.curriculum.ExamTemplateRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,23 +17,25 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
+import java.util.*;
 
 @Service
 public class ExamService {
     private final ExamRepository examRepo;
     private final ExamQuestionRepository questionRepo;
     private final ExamReviewLogRepository reviewLogRepo;
+    private final ExamTemplateRepository templateRepo;
     private final UserRepository userRepo;
     private final OwnershipGuard ownershipGuard;
     private final JsonHelper jsonHelper;
 
     public ExamService(ExamRepository examRepo, ExamQuestionRepository questionRepo,
-                       ExamReviewLogRepository reviewLogRepo, UserRepository userRepo,
-                       OwnershipGuard ownershipGuard, JsonHelper jsonHelper) {
+                       ExamReviewLogRepository reviewLogRepo, ExamTemplateRepository templateRepo,
+                       UserRepository userRepo, OwnershipGuard ownershipGuard, JsonHelper jsonHelper) {
         this.examRepo = examRepo;
         this.questionRepo = questionRepo;
         this.reviewLogRepo = reviewLogRepo;
+        this.templateRepo = templateRepo;
         this.userRepo = userRepo;
         this.ownershipGuard = ownershipGuard;
         this.jsonHelper = jsonHelper;
@@ -68,6 +72,36 @@ public class ExamService {
     ) {}
 
     public record ReviewDecisionRequest(String comment) {}
+
+    public record UpdateExamRequest(
+            String title,
+            String description,
+            Integer semester,
+            String examType,
+            Integer defaultDurationMinutes,
+            Long templateId
+    ) {}
+
+    public record ReorderQuestionsRequest(@NotNull List<Long> questionIds) {}
+
+    public record MatrixSectionCheck(
+            String questionType,
+            int expectedCount,
+            int actualCount,
+            BigDecimal expectedPoints,
+            BigDecimal actualPoints,
+            boolean matched
+    ) {}
+
+    public record MatrixCheckView(
+            boolean hasTemplate,
+            Long templateId,
+            String templateName,
+            boolean matched,
+            BigDecimal expectedTotalScore,
+            BigDecimal actualTotalScore,
+            List<MatrixSectionCheck> sections
+    ) {}
 
     public record QuestionDetailView(
             Long id, Long examId, Long topicId, Integer orderIndex, QuestionType questionType,
@@ -289,12 +323,117 @@ public class ExamService {
         return toSummary(copy);
     }
 
+    @Transactional
+    public ExamSummaryView updateExam(Long examId, CurrentUser user, UpdateExamRequest req) {
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        ownershipGuard.requireExamEditable(exam, user);
+        if (exam.getBankType() == BankType.PUBLIC_BANK && exam.getStatus() == ExamStatus.PENDING_REVIEW && !user.isAdmin()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể sửa đề đang chờ Admin duyệt.");
+        }
+        if (req.title() != null && !req.title().isBlank()) exam.setTitle(req.title().trim());
+        if (req.description() != null) exam.setDescription(req.description());
+        if (req.semester() != null) exam.setSemester(req.semester());
+        if (req.examType() != null && !req.examType().isBlank()) exam.setExamType(req.examType());
+        if (req.defaultDurationMinutes() != null && req.defaultDurationMinutes() > 0) {
+            exam.setDefaultDurationMinutes(req.defaultDurationMinutes());
+        }
+        if (req.templateId() != null) exam.setTemplateId(req.templateId());
+        return toSummary(examRepo.save(exam));
+    }
+
+    @Transactional
+    public List<QuestionDetailView> reorderQuestions(Long examId, CurrentUser user, List<Long> questionIds) {
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        ownershipGuard.requireExamEditable(exam, user);
+        List<ExamQuestion> existing = questionRepo.findByExamIdOrderByOrderIndexAsc(examId);
+        Map<Long, ExamQuestion> byId = new HashMap<>();
+        existing.forEach(q -> byId.put(q.getId(), q));
+        int order = 1;
+        Set<Long> seen = new HashSet<>();
+        for (Long qId : questionIds) {
+            ExamQuestion q = byId.get(qId);
+            if (q != null && seen.add(qId)) {
+                q.setOrderIndex(order++);
+                questionRepo.save(q);
+            }
+        }
+        for (ExamQuestion q : existing) {
+            if (!seen.contains(q.getId())) {
+                q.setOrderIndex(order++);
+                questionRepo.save(q);
+            }
+        }
+        return questionRepo.findByExamIdOrderByOrderIndexAsc(examId).stream().map(this::toQuestionView).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MatrixCheckView checkMatrix(Long examId, CurrentUser user) {
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!user.isAdmin() && !exam.getAuthorId().equals(user.id())
+                && !(exam.getBankType() == BankType.PUBLIC_BANK && exam.getStatus() == ExamStatus.PUBLISHED)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        List<ExamQuestion> questions = questionRepo.findByExamIdOrderByOrderIndexAsc(examId);
+        BigDecimal actualTotal = questions.stream().map(ExamQuestion::getMaxScore).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (exam.getTemplateId() == null) {
+            return new MatrixCheckView(false, null, null, true, BigDecimal.ZERO, actualTotal, List.of());
+        }
+        ExamTemplate template = templateRepo.findById(exam.getTemplateId()).orElse(null);
+        if (template == null) {
+            return new MatrixCheckView(false, null, null, true, BigDecimal.ZERO, actualTotal, List.of());
+        }
+
+        Map<String, Integer> actualCountMap = new HashMap<>();
+        Map<String, BigDecimal> actualPointMap = new HashMap<>();
+        for (ExamQuestion q : questions) {
+            String key = q.getQuestionType().name();
+            actualCountMap.merge(key, 1, Integer::sum);
+            actualPointMap.merge(key, q.getMaxScore(), BigDecimal::add);
+        }
+
+        JsonNode config = jsonHelper.readTree(template.getMatrixConfig());
+        BigDecimal expectedTotal = config.path("totalScore").decimalValue();
+        List<MatrixSectionCheck> sections = new ArrayList<>();
+        boolean allMatched = actualTotal.compareTo(expectedTotal) == 0;
+        if (config.has("sections") && config.get("sections").isArray()) {
+            for (JsonNode s : config.get("sections")) {
+                String type = s.path("type").asText("");
+                int expCount = s.path("count").asInt(0);
+                BigDecimal expPts = s.path("points").decimalValue();
+                int actCount = actualCountMap.getOrDefault(type, 0);
+                BigDecimal actPts = actualPointMap.getOrDefault(type, BigDecimal.ZERO);
+                boolean secMatch = actCount == expCount && actPts.compareTo(expPts) == 0;
+                if (!secMatch) allMatched = false;
+                sections.add(new MatrixSectionCheck(type, expCount, actCount, expPts, actPts, secMatch));
+            }
+        }
+        return new MatrixCheckView(true, template.getId(), template.getName(), allMatched, expectedTotal, actualTotal, sections);
+    }
+
     @Transactional(readOnly = true)
     public List<ExamSummaryView> listPublicPublished(Long gradeSubjectId) {
+        return listPublicPublished(gradeSubjectId, null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExamSummaryView> listPublicPublished(Long gradeSubjectId, Integer semester, String examType,
+                                                     Long chapterId, String query) {
         List<Exam> list = gradeSubjectId != null
                 ? examRepo.findByBankTypeAndStatusAndGradeSubjectIdOrderByPublishedAtDesc(BankType.PUBLIC_BANK, ExamStatus.PUBLISHED, gradeSubjectId)
                 : examRepo.findByBankTypeAndStatusOrderByPublishedAtDesc(BankType.PUBLIC_BANK, ExamStatus.PUBLISHED);
-        return list.stream().map(this::toSummary).toList();
+        String needle = (query != null && !query.isBlank()) ? query.trim().toLowerCase() : null;
+        return list.stream()
+                .filter(e -> semester == null || Objects.equals(e.getSemester(), semester))
+                .filter(e -> examType == null || examType.isBlank() || examType.equalsIgnoreCase(e.getExamType()))
+                .filter(e -> chapterId == null || Objects.equals(e.getChapterId(), chapterId))
+                .filter(e -> {
+                    if (needle == null) return true;
+                    String hay = ((e.getTitle() != null ? e.getTitle() : "") + " " + (e.getDescription() != null ? e.getDescription() : "")).toLowerCase();
+                    return hay.contains(needle);
+                })
+                .map(this::toSummary)
+                .toList();
     }
 
     @Transactional(readOnly = true)

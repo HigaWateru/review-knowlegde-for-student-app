@@ -57,4 +57,6 @@ public class AiGradingJob {
     public void setTokensUsed(Integer tokensUsed) { this.tokensUsed = tokensUsed; }
     public String getErrorMessage() { return errorMessage; }
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }

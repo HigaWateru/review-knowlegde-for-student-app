@@ -39,6 +39,14 @@ public class ClassroomController {
         return ApiResponse.ok(classroomService.listEnrolled(user));
     }
 
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<ClassroomService.ClassroomView> update(@PathVariable Long id,
+                                                              @AuthenticationPrincipal CurrentUser user,
+                                                              @RequestBody ClassroomService.UpdateClassroomRequest req) {
+        return ApiResponse.ok(classroomService.update(id, user, req));
+    }
+
     @PostMapping("/{id}/rotate-code")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
     public ApiResponse<ClassroomService.ClassroomView> rotateCode(@PathVariable Long id,
@@ -93,5 +101,14 @@ public class ClassroomController {
             @PathVariable Long id,
             @AuthenticationPrincipal CurrentUser user) {
         return ApiResponse.ok(classroomService.listAssignments(id, user));
+    }
+
+    @DeleteMapping("/{id}/assignments/{assignmentId}")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<Void> deleteAssignment(@PathVariable Long id,
+                                              @PathVariable Long assignmentId,
+                                              @AuthenticationPrincipal CurrentUser user) {
+        classroomService.deleteAssignment(id, assignmentId, user);
+        return ApiResponse.ok();
     }
 }
