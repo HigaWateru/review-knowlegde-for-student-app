@@ -27,6 +27,14 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 ## [Unreleased]
 
 ### Added
+- `[BACKEND]` Bổ sung API bảo mật & hoàn thiện nghiệp vụ SRS: `POST /auth/change-password`, `POST /auth/logout`, `POST /admin/users` (FR-AUTH-02, FR-AUTH-03), `POST /exams/{id}/withdraw-review`, `POST /admin/exams/{id}/archive` (FR-REV-01, FR-REV-02), `GET /attempts/{id}/session` khôi phục phiên `IN_PROGRESS` (tự resume khi gọi `/attempts/start` trùng bài giao đang mở), và trả kèm `studentMediaUrls` / `promptMediaUrls` đã resolve public URL qua `ObjectStorageService`.
+- `[BACKEND]` Bổ sung 2 test suite mới: `TopicMasteryServiceTest` (2 tests) và `SecurityAndEdgeCasesIntegrationTest` (IDOR giữa GV/HS, khóa user thu hồi JWT `401`, đổi mật khẩu/logout, `AFTER_DUE_DATE` ẩn đáp án, `OPEN` không ghi vi phạm, `CLOSED` quá hạn tự nộp `409 EXAM_ATTEMPT_EXPIRED`, rút duyệt/lưu trữ đề + `exam_review_logs`, từ chối file sai MIME/quá 5MB) — **12/12 tests PASS trên MySQL `8.0.46`**.
+- `[FRONTEND]` Nâng cấp toàn diện UX cho cả 3 vai trò:
+  - Học sinh: thêm `attempt_history_screen.dart` (tab `Lịch sử` + nút **"Làm tiếp"** phiên `IN_PROGRESS`), hiển thị ảnh minh họa câu hỏi & ảnh bài làm (phóng to `InteractiveViewer`), khôi phục nháp từ `DraftCache`.
+  - Giáo viên: trình soạn đề `exam_builder_screen.dart` đầy đủ cấu hình chi tiết cả **6 dạng câu hỏi** (`SINGLE_CHOICE`, `TRUE_FALSE` 4 ý, `MATCHING`, `FILL_IN_BLANK` nhiều đáp án `|`, `SHORT_ANSWER`/`ESSAY` + `gradingRubric`), upload ảnh minh họa, xóa câu hỏi, rút duyệt, **Clone đề Kho chung về Kho lớp**; quản lý thành viên lớp (`teacher_classrooms_screen.dart` thêm/xóa HS, đổi mã lớp, chính sách công bố lời giải `AFTER_DUE_DATE`); phóng to ảnh bài làm/vẽ tay trong `grading_review_screen.dart`.
+  - Admin & Auth: `admin_review_queue_screen.dart` kiểm tra từng câu hỏi + LaTeX + đáp án mẫu + lịch sử review + tab gỡ/lưu trữ; `admin_curriculum_screen.dart` xem cây Chương → Chuyên đề & thêm mới; `admin_users_screen.dart` lọc theo role/status & tạo tài khoản; `profile_screen.dart` đổi mật khẩu & gọi `/auth/logout`.
+  - Tests: thêm `essay_and_draft_cache_test.dart` và test fallback LaTeX lỗi — **8/8 Flutter tests PASS** & build Web release thành công (`Wasm dry run succeeded`).
+- `[DOCS]` Tạo [README.md](./README.md) hướng dẫn chạy local, kiểm thử, test iPhone thật, deploy VPS và danh sách tài khoản demo; cập nhật [docs/PROJECT_GRAPH.md](./docs/PROJECT_GRAPH.md), [docs/project-graph.html](./docs/project-graph.html) và [docs/DEV_LOG.md](./docs/DEV_LOG.md).
 - `[DOCS]` Bổ sung kiến trúc CI/CD (GitHub Actions, GHCR, Android APK CI, iOS manual/release workflow) và đặc tả triển khai VPS Ubuntu (Docker Compose, Nginx + Certbot Auto-SSL, Healthcheck + Auto-Rollback, Backup MySQL định kỳ, Hardening VPS) trong [docs/SPEC.md](./docs/SPEC.md) (§8), [docs/PLAN.md](./docs/PLAN.md) (Phase 0, Phase 6, §4) và [AGENTS.md](./AGENTS.md) (§1, §4.3).
 - `[DOCS]` Bổ sung hướng dẫn cấu hình kết nối & kiểm thử trên thiết bị thật (iOS/Android ↔ Local Backend qua IP LAN hoặc HTTPS Tunnel + Nginx local proxy, tách `MINIO_INTERNAL_ENDPOINT` và `MINIO_PUBLIC_ENDPOINT`) trong [docs/SPEC.md](./docs/SPEC.md) (§7.2, §7.4).
 - `[DOCS]` Khởi tạo [docs/AI_DRIVEN_WORKFLOW.md](./docs/AI_DRIVEN_WORKFLOW.md) (quy trình AI-Driven + Ma trận truy vết `FR-*` ↔ Code ↔ Test) và [docs/DEV_LOG.md](./docs/DEV_LOG.md) (nhật ký thay đổi theo thời gian thực).
@@ -47,7 +55,7 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 - *(Chưa có thay đổi mới)*
 
 ### Fixed
-- *(Chưa có thay đổi mới)*
+- `[BACKEND]` Thêm `@Transactional(noRollbackFor = BusinessException.class)` cho `AttemptService.saveAnswer` để đảm bảo trạng thái `AUTO_SUBMITTED`/`GRADED` được commit bền vững khi trả về lỗi `409 EXAM_ATTEMPT_EXPIRED` cho request autosave quá hạn.
 
 ### Security
 - *(Chưa có thay đổi mới)*

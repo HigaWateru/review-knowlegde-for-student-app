@@ -148,6 +148,30 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 - `docs/PROJECT_GRAPH.md`: 4 sơ đồ Mermaid (Kiến trúc tổng thể & VPS, Đồ thị phụ thuộc 9 modules Backend, Cây kiến trúc Flutter Web+Mobile, Luồng Chấm điểm kết hợp & Giám sát Chế độ Đóng) + thống kê mã nguồn thực tế (`83` Java main, `3` Java test, `4` SQL Flyway, `34` Dart lib, `3` Dart test, `4` CI/CD workflows, `6` infra files).
 - `docs/project-graph.html`: Bản đồ kiến trúc tương tác offline (SVG + JS, dark mode, zoom/pan, lọc tầng, tìm kiếm, inspector xem file & mã `FR-*`).
 
+---
+
+## [2026-12-21 04:17:59 +07:00] — Đợt nâng cấp `v0.3.0`: Hardening Bảo mật, Full 6-Type Exam Builder, Attempt Resume, Admin Inspector & README
+
+### Thay đổi chính (Backend — commit `4d06389`)
+- `auth/AuthDtos.java`, `AuthService.java`, `AuthController.java`: Thêm `POST /auth/change-password`, `POST /auth/logout`, `POST /admin/users`.
+- `exam/ExamService.java`, `ExamController.java`: Thêm `POST /exams/{id}/withdraw-review` (`PENDING_REVIEW` → `DRAFT`) và `POST /admin/exams/{id}/archive` (`PUBLISHED` → `ARCHIVED`), ghi vết `exam_review_logs`.
+- `attempt/ExamAttemptRepository.java`, `AttemptService.java`, `AttemptController.java`: Thêm `GET /attempts/{id}/session`, tự động resume phiên `IN_PROGRESS` trong `startAttempt`, resolve `promptMediaUrls`/`studentMediaUrls`, và sửa `@Transactional(noRollbackFor = BusinessException.class)` trên `saveAnswer` để trạng thái `AUTO_SUBMITTED`/`GRADED` không bị rollback khi ném `409 EXAM_ATTEMPT_EXPIRED`.
+- `grading/GradingController.java`: Bổ sung `studentMediaUrls` phục vụ zoom ảnh bài làm/vẽ tay.
+- **Tests mới:** `TopicMasteryServiceTest.java` (2 tests) & `SecurityAndEdgeCasesIntegrationTest.java` (IDOR, locked user `401`, password change/logout, `OPEN` proctor off, `AFTER_DUE_DATE` solution masking, `withdraw-review`/`archive`, storage MIME/size validation).
+- **Xác minh:** `.\mvnw.cmd test -B` trên `MySQL 8.0.46` → **`Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`**.
+
+### Thay đổi chính (Frontend — commit `ad2da6e`)
+- `features/student/attempt_history_screen.dart` (mới) + cập nhật `main.dart` (tab `Lịch sử` & route param `attemptId`), `exam_room_screen.dart` (resume session, hiển thị ảnh câu hỏi, khôi phục `DraftCache`), `attempt_result_screen.dart` (zoom ảnh bài làm).
+- `features/teacher/teacher_classrooms_screen.dart` (quản lý thành viên lớp thêm/xóa HS, đổi mã lớp, chọn `solutionReleasePolicy`), `exam_builder_screen.dart` (soạn đầy đủ cả 6 dạng câu, `gradingRubric`, upload ảnh minh họa, xóa câu hỏi, rút duyệt, clone đề Kho chung), `grading_review_screen.dart` (`InteractiveViewer` zoom/pan ảnh bài làm/vẽ tay).
+- `features/admin/admin_review_queue_screen.dart` (inspector xem chi tiết câu hỏi/LaTeX/đáp án mẫu/review logs + tab gỡ/lưu trữ), `admin_curriculum_screen.dart` (xem cây & thêm Chương/Chuyên đề), `admin_users_screen.dart` (lọc role/status + tạo tài khoản).
+- `features/auth/profile_screen.dart` (đổi mật khẩu + gọi `/auth/logout`).
+- `test/essay_and_draft_cache_test.dart` (mới) + test fallback LaTeX lỗi trong `custom_math_keyboard_test.dart`.
+- **Xác minh:** `flutter analyze --no-pub` (0 errors/warnings), `flutter test --no-pub` (**8/8 PASSED**), `flutter build web --release --no-pub` (**SUCCESS, 46.5s, Wasm dry run succeeded**).
+
+### Tài liệu tổng hợp
+- Tạo `README.md`, cập nhật `CHANGELOG.md`, `docs/PROJECT_GRAPH.md`, `docs/project-graph.html`.
+
+
 
 
 
