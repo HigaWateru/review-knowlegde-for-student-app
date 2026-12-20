@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bản đồ Kiến trúc Tương tác — Hệ thống Ôn tập Kiến thức</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --fe: #38bdf8;
+      --be: #818cf8;
+      --db: #34d399;
+      --ai: #c084fc;
+      --infra: #fb923c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    header { padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    header h1 { font-size: 16px; font-weight: 700; }
+    header .sub { font-size: 12px; color: var(--muted); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .chip { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+    .chip.active { background: #3b82f6; border-color: #60a5fa; font-weight: 600; }
+    input[type="search"] { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 8px; font-size: 12px; width: 190px; }
+    main { flex: 1; display: flex; overflow: hidden; position: relative; }
+    #canvas-wrap { flex: 1; position: relative; overflow: hidden; cursor: grab; }
+    #canvas-wrap:active { cursor: grabbing; }
+    svg { width: 100%; height: 100%; display: block; }
+    aside { width: 320px; background: var(--panel); border-left: 1px solid var(--border); padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    aside h2 { font-size: 15px; color: #fff; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #0f172a; }
+    .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 6px; }
+    ul.meta { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; }
+    ul.meta code { background: #0f172a; padding: 2px 5px; border-radius: 4px; font-size: 11px; color: #93c5fd; }
+    .stats { position: absolute; bottom: 12px; left: 12px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border); padding: 8px 12px; border-radius: 10px; font-size: 11px; color: var(--muted); }
+    .node { cursor: pointer; transition: opacity 0.2s; }
+    .node rect { stroke-width: 2; rx: 10; }
+    .node text { font-size: 12px; font-weight: 600; fill: #0f172a; pointer-events: none; }
+    .node .subtext { font-size: 10px; font-weight: 400; fill: #1e293b; }
+    .edge { stroke: #475569; stroke-width: 1.6; fill: none; marker-end: url(#arrow); transition: opacity 0.2s, stroke 0.2s; }
+    .edge.highlight { stroke: #facc15; stroke-width: 2.5; }
+    .dimmed { opacity: 0.18; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Bản đồ Kiến trúc Tương tác — Hệ thống Ôn tập Kiến thức &amp; Luyện thi</h1>
+      <div class="sub">Nhánh feat/ai-driven-mvp • 83 Java • 34 Dart • 20 bảng MySQL 8.0 • 4 Workflows • Graphify Cloud ready</div>
+    </div>
+    <div class="controls">
+      <input type="search" id="search" placeholder="Tìm node (vd: AI, Proctor, Auth)..." />
+      <button class="chip active" data-layer="all">Tất cả</button>
+      <button class="chip" data-layer="fe">Frontend Flutter</button>
+      <button class="chip" data-layer="be">Backend Spring</button>
+      <button class="chip" data-layer="ai">AI &amp; Grading</button>
+      <button class="chip" data-layer="db">Database MySQL 8</button>
+      <button class="chip" data-layer="infra">Infra &amp; CI/CD</button>
+    </div>
+  </header>
+  <main>
+    <div id="canvas-wrap">
+      <svg id="graph" viewBox="0 0 1160 660">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
+          </marker>
+        </defs>
+        <g id="viewport">
+          <g id="edges"></g>
+          <g id="nodes"></g>
+        </g>
+      </svg>
+      <div class="stats">Kéo để di chuyển • Cuộn chuột để phóng to/thu nhỏ • Bấm vào node để xem chi tiết</div>
+    </div>
+    <aside id="inspector">
+      <h2>Chọn một thành phần</h2>
+      <p style="font-size:13px;color:var(--muted);line-height:1.5;">
+        Bấm vào bất kỳ ô nào trên sơ đồ để xem đường dẫn file thực tế, REST API, bảng MySQL và mã yêu cầu SRS tương ứng.
+      </p>
+      <div class="section-title">Chú thích tầng</div>
+      <ul class="meta">
+        <li><span class="badge" style="background:var(--fe)">Frontend</span> Flutter 3.50.2 (Web + Mobile)</li>
+        <li><span class="badge" style="background:var(--be)">Backend</span> Spring Boot 3.4.3 (Java 21)</li>
+        <li><span class="badge" style="background:var(--ai)">AI &amp; Grading</span> Hybrid Rule + Gemini Gateway</li>
+        <li><span class="badge" style="background:var(--db)">Database</span> MySQL 8.0+ (Flyway V1–V4)</li>
+        <li><span class="badge" style="background:var(--infra)">Infra &amp; CI/CD</span> Docker, Nginx, Certbot, GHCR</li>
+      </ul>
+    </aside>
+  </main>
+
+  <script>
+    const COLORS = { fe: '#38bdf8', be: '#818cf8', ai: '#c084fc', db: '#34d399', infra: '#fb923c' };
+    const LAYER_LABEL = { fe: 'Frontend Flutter', be: 'Backend Spring Boot', ai: 'AI & Grading', db: 'Database MySQL 8', infra: 'Infra & CI/CD' };
+
+    const nodes = [
+      { id: 'fe-auth', label: 'Auth & Shell', sub: 'Login / Register / RBAC Router', layer: 'fe', x: 50, y: 50, w: 200, h: 58,
+        files: ['frontend/lib/main.dart', 'features/auth/login_screen.dart', 'core/widgets/responsive_shell.dart'],
+        frs: ['FR-AUTH-01..03'], note: 'GoRouter guard theo 3 role & chuyển theme Lớp 1 (chữ to) tự động.' },
+      { id: 'fe-student', label: 'Student Exam Room', sub: 'Mở/Đóng + 6 dạng + Điểm yếu', layer: 'fe', x: 50, y: 150, w: 200, h: 58,
+        files: ['features/student/exam_room_screen.dart', 'public_bank_screen.dart', 'weakness_analytics_screen.dart'],
+        frs: ['FR-ATT-01..06', 'FR-ANA-01..02'], note: 'Autosave + DraftCache cục bộ khi mất mạng; đồng hồ bám server_deadline_at.' },
+      { id: 'fe-math', label: 'Math Input Suite', sub: 'LaTeX + Canvas + Camera', layer: 'fe', x: 50, y: 255, w: 200, h: 58,
+        files: ['core/widgets/math/math_text_renderer.dart', 'custom_math_keyboard.dart', 'handwriting_canvas_pad.dart', 'essay_answer_input.dart'],
+        frs: ['FR-ATT-03', 'FR-EXM-02'], note: '3 tab ký hiệu từ Lớp 1–12 (phân số, số mũ, căn, logarit) + xuất PNG Uint8List.' },
+      { id: 'fe-proctor', label: 'ExamProctorService', sub: 'Web visibility / Mobile lifecycle', layer: 'fe', x: 50, y: 360, w: 200, h: 58,
+        files: ['core/proctor/exam_proctor_service.dart', 'exam_proctor_web.dart', 'exam_proctor_mobile.dart'],
+        frs: ['FR-ATT-06'], note: 'Conditional import an toàn Web; TẮT hoàn toàn ở chế độ OPEN.' },
+      { id: 'fe-teacher', label: 'Teacher Studio', sub: 'Lớp học + Soạn đề + Ghi đè AI', layer: 'fe', x: 50, y: 465, w: 200, h: 58,
+        files: ['features/teacher/exam_builder_screen.dart', 'grading_review_screen.dart', 'teacher_classrooms_screen.dart'],
+        frs: ['FR-CLS-01..02', 'FR-EXM-01..04', 'FR-GRD-03'], note: 'Soạn đề 2 cột có preview LaTeX; chia đôi màn hình chấm & ghi đè AI.' },
+      { id: 'fe-admin', label: 'Admin Console', sub: 'Duyệt GV + Đề chung + Quota', layer: 'fe', x: 50, y: 565, w: 200, h: 58,
+        files: ['features/admin/admin_dashboard_screen.dart', 'admin_review_queue_screen.dart', 'admin_ai_quota_screen.dart'],
+        frs: ['FR-AUTH-03', 'FR-CUR-01..02', 'FR-REV-02', 'FR-GRD-04'], note: 'Duyệt đề Kho chung bắt buộc nhập lý do khi từ chối.' },
+
+      { id: 'nginx', label: 'Nginx + Certbot', sub: 'HTTPS 443 /api & /storage', layer: 'infra', x: 320, y: 120, w: 180, h: 58,
+        files: ['infra/nginx/nginx.prod.conf', 'infra/nginx/nginx.dev.conf', 'infra/docker-compose.prod.yml'],
+        frs: ['NFR-02', 'SPEC §8'], note: 'Reverse proxy SSL tự gia hạn Let’s Encrypt; chặn /actuator/ public.' },
+      { id: 'cicd', label: 'GitHub Actions + GHCR', sub: '4 Workflows + Auto-Rollback', layer: 'infra', x: 320, y: 530, w: 180, h: 58,
+        files: ['.github/workflows/ci-backend.yml', 'ci-frontend.yml', 'cd-vps.yml', 'release-ios.yml', 'infra/scripts/deploy-vps.sh'],
+        frs: ['SPEC §8.2..8.4'], note: 'CI test MySQL 8 + APK artifact; CD SSH deploy & auto-rollback 90s.' },
+
+      { id: 'be-common', label: 'common / security', sub: 'JWT + RBAC + OwnershipGuard', layer: 'be', x: 550, y: 40, w: 190, h: 56,
+        files: ['common/security/SecurityConfig.java', 'JwtService.java', 'OwnershipGuard.java', 'DemoDataInitializer.java'],
+        frs: ['NFR-02', 'AGENTS §3'], note: 'Kiểm tra quyền sở hữu ở Backend cho mọi tài nguyên lớp/đề/bài nộp.' },
+      { id: 'be-auth', label: 'auth + curriculum', sub: 'Users, 12 Grades, Templates', layer: 'be', x: 550, y: 130, w: 190, h: 56,
+        files: ['auth/AuthService.java', 'curriculum/CurriculumService.java'],
+        frs: ['FR-AUTH-*', 'FR-CUR-*'], note: 'API /auth/*, /admin/users/*, /curriculum/*.' },
+      { id: 'be-exam', label: 'classroom + exam', sub: 'CLASS_BANK vs PUBLIC_BANK', layer: 'be', x: 550, y: 225, w: 190, h: 56,
+        files: ['classroom/ClassroomService.java', 'exam/ExamService.java'],
+        frs: ['FR-CLS-*', 'FR-EXM-*', 'FR-REV-*'], note: 'GV toàn quyền CLASS_BANK; PUBLIC_BANK qua PENDING_REVIEW.' },
+      { id: 'be-attempt', label: 'attempt', sub: 'Snapshot + Timer + Proctor', layer: 'be', x: 550, y: 320, w: 190, h: 56,
+        files: ['attempt/AttemptService.java', 'AttemptController.java'],
+        frs: ['FR-ATT-01..06', 'NFR-03'], note: 'Không lộ đáp án khi IN_PROGRESS; AutoSubmitScheduler quét server_deadline_at.' },
+      { id: 'be-analytics', label: 'analytics', sub: 'Topic Mastery & Stats', layer: 'be', x: 550, y: 415, w: 190, h: 56,
+        files: ['analytics/TopicMasteryService.java', 'AnalyticsController.java'],
+        frs: ['FR-ANA-01..03'], note: 'Đánh dấu chuyên đề yếu (<60%, >=3 câu) & gợi ý đề Kho chung.' },
+      { id: 'be-storage', label: 'storage', sub: 'Presigned S3 / Local Dev', layer: 'be', x: 550, y: 510, w: 190, h: 56,
+        files: ['storage/ObjectStorageService.java', 'StorageController.java'],
+        frs: ['NFR-06', 'SPEC §7.4'], note: 'Tách MINIO_INTERNAL_ENDPOINT và MINIO_PUBLIC_ENDPOINT.' },
+
+      { id: 'ai-rule', label: 'RuleBasedGrader', sub: 'Auto 4 standardized types', layer: 'ai', x: 800, y: 120, w: 175, h: 56,
+        files: ['grading/RuleBasedGrader.java'],
+        frs: ['FR-GRD-01'], note: 'Chấm tức thì SINGLE_CHOICE, TRUE_FALSE (chùm ý), MATCHING, FILL_IN_BLANK.' },
+      { id: 'ai-worker', label: 'AiGradingWorker', sub: 'Quota + Retry + Fallback', layer: 'ai', x: 800, y: 230, w: 175, h: 56,
+        files: ['grading/AiGradingWorker.java', 'GradingController.java'],
+        frs: ['FR-GRD-02..04'], note: 'Fallback PENDING_MANUAL_REVIEW khi conf < 0.50 / hết quota / lỗi 3 lần.' },
+      { id: 'ai-gemini', label: 'GeminiAiGradingGateway', sub: 'Multimodal Reference Check', layer: 'ai', x: 800, y: 340, w: 175, h: 56,
+        files: ['grading/AiGradingGateway.java', 'GeminiAiGradingGateway.java'],
+        frs: ['FR-GRD-02'], note: 'Prompt cứng chỉ đối chiếu đáp án mẫu; fallback cục bộ dev khi chưa có API key.' },
+
+      { id: 'db-mysql', label: 'MySQL 8.0+ (20 bảng)', sub: 'InnoDB utf8mb4 + Flyway V1–V4', layer: 'db', x: 800, y: 470, w: 200, h: 66,
+        files: ['db/migration/V1__init_auth_and_curriculum.sql', 'V2__init_classroom_and_exam.sql', 'V3__init_attempt_grading_analytics.sql', 'V4__seed_curriculum_and_demo_data.sql'],
+        frs: ['SPEC §4.3'], note: 'Không publish port 3306 ra VPS; backup hàng ngày retention 14 ngày.' },
+      { id: 'db-minio', label: 'MinIO / S3 Bucket', sub: 'Ảnh đề, Canvas PNG, Ảnh vở', layer: 'db', x: 800, y: 565, w: 200, h: 56,
+        files: ['infra/docker-compose.yml', 'infra/docker-compose.prod.yml'],
+        frs: ['NFR-06'], note: 'MIME JPEG/PNG/WEBP <= 5MB; UUID key chống Path Traversal.' },
+    ];
+
+    const edges = [
+      ['fe-auth', 'nginx'], ['fe-student', 'nginx'], ['fe-teacher', 'nginx'], ['fe-admin', 'nginx'],
+      ['fe-student', 'fe-math'], ['fe-student', 'fe-proctor'], ['fe-teacher', 'fe-math'],
+      ['fe-math', 'be-storage'], ['nginx', 'be-common'], ['nginx', 'db-minio'],
+      ['cicd', 'nginx'], ['be-common', 'be-auth'], ['be-common', 'be-exam'], ['be-common', 'be-attempt'],
+      ['be-exam', 'be-auth'], ['be-attempt', 'be-exam'], ['be-attempt', 'ai-rule'], ['be-attempt', 'ai-worker'],
+      ['ai-worker', 'ai-gemini'], ['ai-worker', 'be-storage'], ['ai-worker', 'be-analytics'],
+      ['be-auth', 'db-mysql'], ['be-exam', 'db-mysql'], ['be-attempt', 'db-mysql'],
+      ['be-analytics', 'db-mysql'], ['ai-worker', 'db-mysql'], ['be-storage', 'db-minio']
+    ];
+
+    const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const edgesG = document.getElementById('edges');
+    const nodesG = document.getElementById('nodes');
+    const inspector = document.getElementById('inspector');
+
+    const edgeEls = edges.map(([from, to]) => {
+      const a = nodeMap[from], b = nodeMap[to];
+      const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2;
+      const x2 = b.x + b.w / 2, y2 = b.y + b.h / 2;
+      const mx = (x1 + x2) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'edge');
+      path.setAttribute('d', `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+      path.dataset.from = from;
+      path.dataset.to = to;
+      edgesG.appendChild(path);
+      return path;
+    });
+
+    const nodeEls = nodes.map(n => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'node');
+      g.dataset.id = n.id;
+      g.dataset.layer = n.layer;
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', n.x); rect.setAttribute('y', n.y);
+      rect.setAttribute('width', n.w); rect.setAttribute('height', n.h);
+      rect.setAttribute('fill', COLORS[n.layer]);
+      rect.setAttribute('stroke', '#ffffff');
+      const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t1.setAttribute('x', n.x + 12); t1.setAttribute('y', n.y + 24);
+      t1.textContent = n.label;
+      const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t2.setAttribute('class', 'subtext');
+      t2.setAttribute('x', n.x + 12); t2.setAttribute('y', n.y + 42);
+      t2.textContent = n.sub;
+      g.append(rect, t1, t2);
+      g.addEventListener('click', () => selectNode(n));
+      nodesG.appendChild(g);
+      return g;
+    });
+
+    function selectNode(n) {
+      const connected = new Set([n.id]);
+      edgeEls.forEach(e => {
+        const hit = e.dataset.from === n.id || e.dataset.to === n.id;
+        e.classList.toggle('highlight', hit);
+        e.classList.toggle('dimmed', !hit);
+        if (hit) { connected.add(e.dataset.from); connected.add(e.dataset.to); }
+      });
+      nodeEls.forEach(el => el.classList.toggle('dimmed', !connected.has(el.dataset.id)));
+      inspector.innerHTML = `
+        <span class="badge" style="background:${COLORS[n.layer]};align-self:flex-start">${LAYER_LABEL[n.layer]}</span>
+        <h2>${n.label}</h2>
+        <p style="font-size:13px;color:#cbd5e1;line-height:1.5">${n.note}</p>
+        <div class="section-title">Mã yêu cầu SRS / Spec</div>
+        <ul class="meta">${n.frs.map(f => `<li><code>${f}</code></li>`).join('')}</ul>
+        <div class="section-title">Files liên quan</div>
+        <ul class="meta">${n.files.map(f => `<li><code>${f}</code></li>`).join('')}</ul>
+      `;
+    }
+
+    document.querySelectorAll('.chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const layer = btn.dataset.layer;
+        edgeEls.forEach(e => { e.classList.remove('highlight', 'dimmed'); });
+        nodeEls.forEach(el => el.classList.toggle('dimmed', layer !== 'all' && el.dataset.layer !== layer));
+      });
+    });
+
+    document.getElementById('search').addEventListener('input', ev => {
+      const q = ev.target.value.trim().toLowerCase();
+      edgeEls.forEach(e => e.classList.remove('highlight', 'dimmed'));
+      nodeEls.forEach(el => {
+        const n = nodeMap[el.dataset.id];
+        const match = !q || n.label.toLowerCase().includes(q) || n.sub.toLowerCase().includes(q) || n.files.join(' ').toLowerCase().includes(q);
+        el.classList.toggle('dimmed', !match);
+      });
+    });
+
+    // Simple pan & zoom
+    const wrap = document.getElementById('canvas-wrap');
+    const vp = document.getElementById('viewport');
+    let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
+    const applyTransform = () => vp.setAttribute('transform', `translate(${tx},${ty}) scale(${scale})`);
+    wrap.addEventListener('mousedown', e => { if (e.target.closest('.node')) return; dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; });
+    window.addEventListener('mousemove', e => { if (!dragging) return; tx = e.clientX - sx; ty = e.clientY - sy; applyTransform(); });
+    window.addEventListener('mouseup', () => dragging = false);
+    wrap.addEventListener('wheel', e => {
+      e.preventDefault();
+      scale = Math.min(2.2, Math.max(0.5, scale + (e.deltaY < 0 ? 0.1 : -0.1)));
+      applyTransform();
+    }, { passive: false });
+  </script>
+</body>
+</html>

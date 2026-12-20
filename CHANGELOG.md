@@ -35,6 +35,7 @@ Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến 
 - `[AI]` Cài đặt cổng `AiGradingGateway` + `GeminiAiGradingGateway` (đối chiếu đáp án mẫu, hỗ trợ ảnh/LaTeX, fallback cục bộ khi chưa có `GEMINI_API_KEY`) và `AiGradingWorker` bất đồng bộ có kiểm tra quota, retry 3 lần, fallback `PENDING_MANUAL_REVIEW` và clamp điểm (SPEC §6.2).
 - `[FRONTEND]` Hoàn thiện ứng dụng Flutter 3.50.2 (Web Responsive + Android + iOS) cho cả 3 role (`ADMIN`, `TEACHER`, `STUDENT`): theme thích ứng Lớp 1 / Lớp 6+, `MathTextRenderer` (`flutter_math_fork`), `CustomMathKeyboard` 3 tab (1–12), `HandwritingCanvasPad` xuất PNG, `EssayAnswerInput` 3 phương thức, `ExamProctorService` đa nền tảng (`package:web` + `WidgetsBindingObserver`), phòng thi Mở/Đóng, màn hình soạn đề 2 cột, chấm/ghi đè điểm AI, duyệt Kho chung & AI Quota. Pass 5/5 Flutter tests và build thành công `build/web` (SPEC §3).
 - `[BACKEND]` Xác minh Live E2E Smoke Test 11/11 bước trên `MySQL 8.0.46` (`edu_review_dev`): Healthcheck UP, Admin overview, Grade 1 & 6 curriculum, `TOAN6A` CLOSED attempt (`answerLeaked=False`), proctor event, submit (`6.00`), AI worker (`9.20`), GV ghi đè `TEACHER_OVERRIDDEN` (`9.50/10.00`), và `student_topic_mastery` (`4 topics`).
+- `[DOCS]` Bổ sung [docs/PROJECT_GRAPH.md](./docs/PROJECT_GRAPH.md) (4 sơ đồ Mermaid + thống kê mã nguồn & trạng thái Graphify MCP) và [docs/project-graph.html](./docs/project-graph.html) (bản đồ kiến trúc tương tác offline).
 
 ### Changed
 - *(Chưa có thay đổi mới)*

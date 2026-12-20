@@ -135,6 +135,20 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 10. `GET /students/me/weaknesses` (`student6`): **`4 topics tracked`** trong `student_topic_mastery`
 11. `GET /attempts/1/result`: **`9.50/10.00`** (`Q4=TEACHER_OVERRIDDEN`) — tự động tính lại tổng điểm chính xác sau khi GV ghi đè!
 
+---
+
+## [2026-12-21 04:12:00 +07:00] — Push nhánh `feat/ai-driven-mvp` & Tạo Sơ đồ Dự án Trực quan (Graphify)
+
+### Kết quả Git & Graphify MCP
+- **Push GitHub:** Đã push nhánh `feat/ai-driven-mvp` lên `origin` (`https://github.com/HigaWateru/review-knowlegde-for-student-app.git`). **Không chạm nhánh `main`.**
+- **Graphify `graph_stats` (trên default branch `main`, commit `bfe52ff`):** `n_nodes=38`, `n_edges=43`, `n_communities=4`.
+- **Graphify `index_repository(branch="feat/ai-driven-mvp")`:** Gói hiện tại yêu cầu gói trả phí để index nhánh phụ (`plan_upgrade_required`); sau khi merge PR vào `main`, gọi lại `index_repository` (không truyền `branch`) sẽ index trọn vẹn mã nguồn mới.
+
+### Files trực quan đã tạo
+- `docs/PROJECT_GRAPH.md`: 4 sơ đồ Mermaid (Kiến trúc tổng thể & VPS, Đồ thị phụ thuộc 9 modules Backend, Cây kiến trúc Flutter Web+Mobile, Luồng Chấm điểm kết hợp & Giám sát Chế độ Đóng) + thống kê mã nguồn thực tế (`83` Java main, `3` Java test, `4` SQL Flyway, `34` Dart lib, `3` Dart test, `4` CI/CD workflows, `6` infra files).
+- `docs/project-graph.html`: Bản đồ kiến trúc tương tác offline (SVG + JS, dark mode, zoom/pan, lọc tầng, tìm kiếm, inspector xem file & mã `FR-*`).
+
+
 
 
 
