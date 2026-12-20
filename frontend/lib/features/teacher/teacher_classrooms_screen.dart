@@ -1,0 +1,233 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/providers/app_providers.dart';
+
+class TeacherClassroomsScreen extends ConsumerStatefulWidget {
+  const TeacherClassroomsScreen({super.key});
+
+  @override
+  ConsumerState<TeacherClassroomsScreen> createState() => _TeacherClassroomsScreenState();
+}
+
+class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScreen> {
+  List<dynamic> _classrooms = [];
+  List<dynamic> _myExams = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final cls = await ref.read(dioClientProvider).get('/classrooms/teaching') as List;
+      final exams = await ref.read(dioClientProvider).get('/exams/mine') as List;
+      setState(() {
+        _classrooms = cls;
+        _myExams = exams;
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _createClassroomDialog() async {
+    final nameCtrl = TextEditingController();
+    int gsId = 6;
+    final grades = await ref.read(activeGradesProvider.future);
+    final options = <DropdownMenuItem<int>>[];
+    for (final g in grades) {
+      for (final s in g.subjects) {
+        options.add(DropdownMenuItem(value: s.gradeSubjectId, child: Text('${g.name} — ${s.subjectName}')));
+      }
+    }
+    if (options.isNotEmpty) gsId = options.first.value!;
+    if (!mounted) return;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Tạo lớp học mới'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên lớp (vd: Toán 6B1)')),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: gsId,
+                decoration: const InputDecoration(labelText: 'Khối & Môn'),
+                items: options,
+                onChanged: (v) => setS(() => gsId = v ?? gsId),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tạo lớp')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && nameCtrl.text.trim().isNotEmpty) {
+      await ref.read(dioClientProvider).post('/classrooms', body: {
+        'gradeSubjectId': gsId,
+        'name': nameCtrl.text.trim(),
+      });
+      await _load();
+    }
+  }
+
+  Future<void> _assignExamDialog(Map<String, dynamic> classroom) async {
+    if (_myExams.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bạn chưa có đề thi nào. Hãy tạo đề ở tab Soạn đề trước.')),
+      );
+      return;
+    }
+    int examId = ((_myExams.first as Map<String, dynamic>)['id'] as num).toInt();
+    String mode = 'CLOSED';
+    final titleCtrl = TextEditingController(text: 'Kiểm tra lớp ${classroom['name']}');
+    final durationCtrl = TextEditingController(text: '15');
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text('Giao đề cho ${classroom['name']}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Tiêu đề bài giao')),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  initialValue: examId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Chọn đề thi'),
+                  items: _myExams.map((er) {
+                    final e = er as Map<String, dynamic>;
+                    return DropdownMenuItem<int>(
+                      value: (e['id'] as num).toInt(),
+                      child: Text('[${e['bankType'] == 'CLASS_BANK' ? 'Lớp' : 'Chung'}] ${e['title']}', overflow: TextOverflow.ellipsis),
+                    );
+                  }).toList(),
+                  onChanged: (v) => setS(() => examId = v ?? examId),
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'OPEN', label: Text('Mở (Tự do)')),
+                    ButtonSegment(value: 'CLOSED', label: Text('Đóng (Giám sát)')),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (s) => setS(() => mode = s.first),
+                ),
+                if (mode == 'CLOSED') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: durationCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Thời gian làm bài (phút — bắt buộc)'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Giao bài ngay')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      try {
+        await ref.read(dioClientProvider).post('/classrooms/${classroom['id']}/assignments', body: {
+          'examId': examId,
+          'title': titleCtrl.text.trim(),
+          'examMode': mode,
+          if (mode == 'CLOSED') 'durationMinutes': int.tryParse(durationCtrl.text.trim()) ?? 15,
+          'maxAttempts': mode == 'CLOSED' ? 1 : 0,
+        });
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã giao bài cho lớp!')));
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.add),
+        label: const Text('Tạo lớp học'),
+        onPressed: _createClassroomDialog,
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_classrooms.isEmpty)
+                  const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('Chưa có lớp học nào. Nhấn "Tạo lớp học" để bắt đầu.')))
+                else
+                  ..._classrooms.map((raw) {
+                    final c = raw as Map<String, dynamic>;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(c['name']?.toString() ?? '', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.copy, size: 16),
+                                  label: Text('Mã lớp: ${c['joinCode']}'),
+                                  onPressed: () {
+                                    Clipboard.setData(ClipboardData(text: c['joinCode'].toString()));
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép mã lớp!')));
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text('Năm học: ${c['schoolYear']} • Sĩ số: ${c['memberCount']} học sinh'),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  icon: const Icon(Icons.assignment_add),
+                                  label: const Text('Giao đề cho lớp'),
+                                  onPressed: () => _assignExamDialog(c),
+                                ),
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.analytics_outlined),
+                                  label: const Text('Thống kê lớp'),
+                                  onPressed: () => context.go('/teacher/analytics?classroomId=${c['id']}'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+    );
+  }
+}

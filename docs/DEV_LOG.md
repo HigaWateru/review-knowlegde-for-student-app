@@ -81,4 +81,35 @@ Tài liệu này ghi lại chi tiết **từng thay đổi, từng file đã t�
 - `EduReviewIntegrationTest` (chạy trên MySQL 8 thật): **1/1 PASSED**
 - **Tổng:** `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS` (20.6s).
 
+---
+
+## [2026-12-21 04:06:20 +07:00] — Hoàn thành Frontend Flutter 3.50.2 (Web + Android + iOS) & Build Web Release
+
+### Ngữ cảnh
+- Hoàn thiện toàn bộ giao diện responsive cho 3 vai trò (`ADMIN`, `TEACHER`, `STUDENT`), hỗ trợ cả Desktop (`NavigationRail` >= 1024px) và Mobile (`NavigationBar` < 1024px), cùng bộ công cụ toán học đa phương thức & giám sát đa nền tảng theo `docs/SPEC.md §3`.
+
+### Các nhóm file đã tạo
+- **Cấu hình & Đa nền tảng:** `frontend/pubspec.yaml`, `frontend/ios/Runner/Info.plist` (quyền camera/thư viện ảnh + `NSAllowsLocalNetworking=true` dev theo `SPEC §7.4`).
+- **Core (`frontend/lib/core/`):**
+  - `config/env_config.dart`, `network/dio_client.dart` (JWT interceptor + auto-refresh + Presigned URL upload), `storage/token_storage.dart`, `storage/draft_cache.dart` (lưu nháp cục bộ không dùng `dart:io`).
+  - `theme/app_theme.dart`: Material 3 chuẩn + **Theme chữ to thân thiện Lớp 1 (`grade1Friendly`)**.
+  - `models/app_models.dart`, `providers/app_providers.dart` (Riverpod), `widgets/responsive_shell.dart`.
+  - `proctor/`: `exam_proctor_service.dart` + conditional imports (`exam_proctor_stub.dart`, `exam_proctor_web.dart` dùng `package:web`, `exam_proctor_mobile.dart` dùng `WidgetsBindingObserver`). Tắt hoàn toàn ở `OPEN`, bật duy nhất ở `CLOSED`.
+  - `widgets/math/`: `math_text_renderer.dart` (`flutter_math_fork`), `custom_math_keyboard.dart` (3 tab: Cơ bản 1–6, Đại số 6–12 gồm phân số/số mũ/căn/logarit, Hình & Tập hợp), `handwriting_canvas_pad.dart` (xuất PNG `Uint8List`), `essay_answer_input.dart` (3 phương thức nhập tự luận).
+- **Features (`frontend/lib/features/`):**
+  - `auth/`: `login_screen.dart` (có nút điền nhanh tài khoản demo dev), `register_screen.dart`, `profile_screen.dart`.
+  - `student/`: `public_bank_screen.dart`, `student_classrooms_screen.dart`, `exam_room_screen.dart` (đủ 6 dạng câu hỏi, server countdown, autosave + offline cache, cảnh báo giám sát `CLOSED`), `attempt_result_screen.dart`, `weakness_analytics_screen.dart`.
+  - `teacher/`: `teacher_classrooms_screen.dart`, `exam_builder_screen.dart` (2 cột Desktop, preview LaTeX realtime, validate `reference_answer` cho `AI_ASSISTED`), `grading_review_screen.dart` (chia đôi màn hình, log giám sát, ghi đè điểm `TEACHER_OVERRIDDEN`), `teacher_analytics_screen.dart`.
+  - `admin/`: `admin_dashboard_screen.dart`, `admin_users_screen.dart`, `admin_curriculum_screen.dart`, `admin_review_queue_screen.dart`, `admin_ai_quota_screen.dart`.
+- **Entry & Tests:** `frontend/lib/main.dart` (`go_router` role guards), `frontend/test/{widget_test,custom_math_keyboard_test,exam_proctor_service_test}.dart`.
+
+### Sự cố phát hiện & Cách xử lý
+- `flutter analyze` báo 1 gợi ý `use_build_context_synchronously` tại `essay_answer_input.dart:126` → sửa gọn kiểm tra `if (!mounted) return;` trước `setState` và `ScaffoldMessenger`. (Các dòng `info` về deprecation của `package:flutter/material.dart` trên Flutter `3.50.2` là thông báo nâng cấp SDK tương lai, không ảnh hưởng compile/runtime.)
+
+### Kết quả kiểm thử & Build
+- `flutter analyze --no-pub`: **0 errors, 0 warnings**.
+- `flutter test --no-pub`: **5/5 PASSED**.
+- `flutter build web --release --no-pub`: **SUCCESS** (97.2s, **Wasm dry run succeeded** — không rò rỉ `dart:io`).
+
+
 
