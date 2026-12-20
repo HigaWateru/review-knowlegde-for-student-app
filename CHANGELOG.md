@@ -1,0 +1,58 @@
+# Changelog
+
+Mọi thay đổi đáng chú ý của dự án **Hệ thống Ôn tập Kiến thức & Luyện thi Học kỳ** đều phải được ghi nhận tại file này.
+Định dạng tuân theo chuẩn [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) và đánh số phiên bản theo [Semantic Versioning (SemVer)](https://semver.org/).
+
+---
+
+## Quy ước cập nhật Changelog (Bắt buộc cho các thay đổi sau này)
+
+1. **Vị trí ghi:** Mọi thay đổi mới chưa phát hành phải ghi vào mục `## [Unreleased]` ngay bên dưới, phân đúng nhóm:
+   - `Added`: Tính năng mới, endpoint mới, bảng DB mới, tài liệu mới.
+   - `Changed`: Thay đổi hành vi hiện có, cập nhật đặc tả, refactor kiến trúc.
+   - `Deprecated`: Tính năng/API sắp loại bỏ.
+   - `Removed`: Tính năng/API/tài liệu đã gỡ bỏ.
+   - `Fixed`: Sửa lỗi (bug fix).
+   - `Security`: Vá lỗi bảo mật, siết phân quyền RBAC/Ownership, kiểm tra upload.
+2. **Định dạng mỗi dòng:**
+   `- [<PHẠM_VI>] <Mô tả ngắn gọn, rõ tác động nghiệp vụ/kỹ thuật> (<Mã tham chiếu SRS/SPEC nếu có>).`
+   - Các tag `<PHẠM_VI>` chuẩn: `[DOCS]`, `[BACKEND]`, `[FRONTEND]`, `[DB]`, `[AI]`, `[INFRA]`.
+   - Ví dụ: `- [BACKEND] Cài đặt kiểm tra Ownership cho API giao đề lớp học (FR-CLS-02, SPEC §2.3).`
+3. **Khi cắt phiên bản phát hành (Release):**
+   - Đổi `## [Unreleased]` thành `## [X.Y.Z] - YYYY-MM-DD`, giữ lại một mục `## [Unreleased]` trống phía trên cho các thay đổi tiếp theo.
+   - Không sửa nội dung các phiên bản cũ đã phát hành (trừ đính chính lỗi chính tả rõ ràng).
+
+---
+
+## [Unreleased]
+
+### Added
+- `[DOCS]` Bổ sung kiến trúc CI/CD (GitHub Actions, GHCR, Android APK CI, iOS manual/release workflow) và đặc tả triển khai VPS Ubuntu (Docker Compose, Nginx + Certbot Auto-SSL, Healthcheck + Auto-Rollback, Backup MySQL định kỳ, Hardening VPS) trong [docs/SPEC.md](./docs/SPEC.md) (§8), [docs/PLAN.md](./docs/PLAN.md) (Phase 0, Phase 6, §4) và [AGENTS.md](./AGENTS.md) (§1, §4.3).
+- `[DOCS]` Bổ sung hướng dẫn cấu hình kết nối & kiểm thử trên thiết bị thật (iOS/Android ↔ Local Backend qua IP LAN hoặc HTTPS Tunnel + Nginx local proxy, tách `MINIO_INTERNAL_ENDPOINT` và `MINIO_PUBLIC_ENDPOINT`) trong [docs/SPEC.md](./docs/SPEC.md) (§7.2, §7.4).
+
+### Changed
+- *(Chưa có thay đổi mới)*
+
+### Deprecated
+- *(Chưa có thay đổi mới)*
+
+### Removed
+- *(Chưa có thay đổi mới)*
+
+### Fixed
+- *(Chưa có thay đổi mới)*
+
+### Security
+- *(Chưa có thay đổi mới)*
+
+---
+
+## [0.1.0] - 2026-12-16
+
+### Added
+- `[DOCS]` Khởi tạo bộ tài liệu nền tảng hoàn chỉnh bằng tiếng Việt cho dự án (chưa triển khai mã nguồn):
+  - [AGENTS.md](./AGENTS.md): Quy ước bắt buộc, luật bất biến nghiệp vụ và quy trình làm việc cho AI Coding Agents.
+  - [docs/SRS.md](./docs/SRS.md): Đặc tả yêu cầu phần mềm cho 3 vai trò (`ADMIN`, `TEACHER`, `STUDENT`), phạm vi MVP môn Toán Lớp 1 & Lớp 6 trên nền tảng mở rộng 12 lớp, mô hình Kho đề chung (Admin duyệt) kết hợp Kho đề lớp học (Giáo viên toàn quyền), chế độ làm bài Mở/Đóng, giám sát cơ bản và chấm điểm kết hợp (`AUTO_RULE`, `MANUAL`, `AI_ASSISTED` đối chiếu đáp án mẫu + Giáo viên ghi đè).
+  - [docs/SPEC.md](./docs/SPEC.md): Đặc tả kỹ thuật cho kiến trúc Flutter 3.x (Web Responsive + Mobile) + Spring Boot 3.x Modular Monolith (Java 21) + MySQL 8.0+ (`InnoDB`, `utf8mb4_unicode_ci`) + Object Storage S3/MinIO + Spring AI (`AiGradingGateway` / Gemini Multimodal API); bao gồm ERD, schema các bảng, JSON payload, REST API contract, Custom Math Keyboard (LaTeX), Canvas vẽ tay, chụp ảnh bài làm và `ExamProctorService`.
+  - [docs/PLAN.md](./docs/PLAN.md): Kế hoạch triển khai chi tiết từ Phase 0 đến Phase 6 hướng tới bản MVP `v1.0.0`, lộ trình mở rộng 12 lớp và bảng quản trị rủi ro.
+  - [CHANGELOG.md](./CHANGELOG.md): Thiết lập chuẩn Keep a Changelog và quy ước ghi nhận thay đổi cho các giai đoạn sau.
