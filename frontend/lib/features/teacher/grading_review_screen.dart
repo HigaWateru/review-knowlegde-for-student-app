@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/widgets/math/math_text_renderer.dart';
@@ -95,6 +96,41 @@ class _GradingReviewScreenState extends ConsumerState<GradingReviewScreen> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    if (_selectedAssignmentId == null) return;
+    try {
+      final res = await ref.read(dioClientProvider).dio.get<String>('/assignments/$_selectedAssignmentId/export-csv');
+      final csv = res.data ?? '';
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Bảng điểm CSV (UTF-8)'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: SelectableText(csv, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
+            FilledButton.icon(
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Sao chép CSV'),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: csv));
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép CSV bảng điểm!')));
+              },
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi xuất CSV: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -104,20 +140,32 @@ class _GradingReviewScreenState extends ConsumerState<GradingReviewScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_assignments.isNotEmpty)
-            DropdownButtonFormField<int>(
-              initialValue: _selectedAssignmentId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Chọn bài giao cần chấm / xem giám sát'),
-              items: _assignments.map((a) {
-                final m = a as Map<String, dynamic>;
-                return DropdownMenuItem<int>(
-                  value: (m['id'] as num).toInt(),
-                  child: Text('[${m['classroomName']}] ${m['title']} (${m['examMode']})', overflow: TextOverflow.ellipsis),
-                );
-              }).toList(),
-              onChanged: (v) {
-                if (v != null) _loadSubmissions(v);
-              },
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _selectedAssignmentId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Chọn bài giao cần chấm / xem giám sát'),
+                    items: _assignments.map((a) {
+                      final m = a as Map<String, dynamic>;
+                      return DropdownMenuItem<int>(
+                        value: (m['id'] as num).toInt(),
+                        child: Text('[${m['classroomName']}] ${m['title']} (${m['examMode']})', overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (v) {
+                      if (v != null) _loadSubmissions(v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.download),
+                  label: const Text('Xuất CSV'),
+                  onPressed: _selectedAssignmentId == null ? null : _exportCsv,
+                ),
+              ],
             ),
           const SizedBox(height: 12),
           Expanded(

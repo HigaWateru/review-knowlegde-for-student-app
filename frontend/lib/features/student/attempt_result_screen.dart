@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,7 @@ class AttemptResultScreen extends ConsumerStatefulWidget {
 class _AttemptResultScreenState extends ConsumerState<AttemptResultScreen> {
   Map<String, dynamic>? _result;
   bool _loading = true;
+  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -22,20 +24,45 @@ class _AttemptResultScreenState extends ConsumerState<AttemptResultScreen> {
     Future.microtask(_load);
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     try {
       final data = await ref.read(dioClientProvider).get('/attempts/${widget.attemptId}/result') as Map<String, dynamic>;
+      if (!mounted) return;
       setState(() => _result = data);
+      _syncPolling(data['status']?.toString());
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+      if (mounted && !silent) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
+    }
+  }
+
+  /// Auto-polls every 3s while async AI grading jobs are still running (FR-GRD-02).
+  void _syncPolling(String? status) {
+    final questions = ((_result?['questions'] as List?) ?? []);
+    final hasAiQueued = questions.any((q) => (q as Map)['gradingStatus'] == 'AI_QUEUED');
+    if (status == 'GRADING' && hasAiQueued) {
+      _pollTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _load(silent: true));
+    } else {
+      _pollTimer?.cancel();
+      _pollTimer = null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final hasAiQueued = ((_result?['questions'] as List?) ?? [])
+        .any((q) => (q as Map)['gradingStatus'] == 'AI_QUEUED');
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kết quả bài làm'),
@@ -51,6 +78,16 @@ class _AttemptResultScreenState extends ConsumerState<AttemptResultScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (hasAiQueued)
+                      Card(
+                        color: Colors.amber.shade50,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: const ListTile(
+                          leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                          title: Text('AI đang đối chiếu câu tự luận với đáp án mẫu...'),
+                          subtitle: Text('Trang sẽ tự động cập nhật điểm mỗi 3 giây.'),
+                        ),
+                      ),
                     Card(
                       color: Colors.indigo.shade50,
                       child: Padding(

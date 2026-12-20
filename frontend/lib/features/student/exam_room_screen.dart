@@ -31,6 +31,7 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
   Map<String, dynamic>? _session;
   List<Map<String, dynamic>> _questions = [];
   final Map<int, Map<String, dynamic>> _answers = {};
+  final Set<int> _flaggedQuestions = {};
   final Map<int, String?> _matchingSelectedLeft = {};
   int _currentIndex = 0;
   int _violationCount = 0;
@@ -157,6 +158,29 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
       if (_offlineWarning && mounted) setState(() => _offlineWarning = false);
     } catch (_) {
       if (mounted) setState(() => _offlineWarning = true);
+    }
+  }
+
+  Future<void> _syncAllDrafts() async {
+    if (_session == null) return;
+    final attemptId = (_session!['attemptId'] as num).toInt();
+    var okAll = true;
+    for (final entry in _answers.entries) {
+      try {
+        await ref.read(dioClientProvider).put('/attempts/$attemptId/answers/${entry.key}', body: {
+          'studentAnswerPayload': entry.value,
+        });
+      } catch (_) {
+        okAll = false;
+      }
+    }
+    if (mounted) {
+      setState(() => _offlineWarning = !okAll);
+      if (okAll) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã đồng bộ toàn bộ đáp án lên máy chủ!')),
+        );
+      }
     }
   }
 
@@ -294,9 +318,14 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
               width: double.infinity,
               color: Colors.amber.shade100,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: const Text('Mất kết nối — Đáp án đang được lưu tạm trên thiết bị và sẽ tự đồng bộ lại.'),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Mất kết nối — Đáp án đang được lưu tạm trên thiết bị.')),
+                  TextButton(onPressed: _syncAllDrafts, child: const Text('Đồng bộ lại ngay')),
+                ],
+              ),
             ),
-          // Question navigation strip
+          // Question navigation strip (with answered & flagged indicators)
           SizedBox(
             height: 52,
             child: ListView.separated(
@@ -307,11 +336,16 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
               itemBuilder: (_, idx) {
                 final qid = (_questions[idx]['questionId'] as num).toInt();
                 final answered = _answers.containsKey(qid);
+                final flagged = _flaggedQuestions.contains(qid);
                 final active = idx == _currentIndex;
                 return ChoiceChip(
                   label: Text('Câu ${idx + 1}'),
                   selected: active,
-                  avatar: answered ? const Icon(Icons.check_circle, size: 16, color: Colors.green) : null,
+                  avatar: flagged
+                      ? const Icon(Icons.flag, size: 16, color: Colors.deepOrange)
+                      : answered
+                          ? const Icon(Icons.check_circle, size: 16, color: Colors.green)
+                          : null,
                   onSelected: (_) => setState(() => _currentIndex = idx),
                 );
               },
@@ -337,7 +371,31 @@ class _ExamRoomScreenState extends ConsumerState<ExamRoomScreen> {
                                   children: [
                                     Text('Câu ${_currentIndex + 1} / ${_questions.length}',
                                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: isGrade1 ? 20 : 16, color: Colors.indigo)),
-                                    Chip(label: Text('${q['maxScore']} điểm • ${q['gradingMode'] == 'AI_ASSISTED' ? 'AI chấm' : q['gradingMode'] == 'MANUAL' ? 'GV chấm' : 'Tự chấm'}')),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Gắn cờ xem lại',
+                                          icon: Icon(
+                                            _flaggedQuestions.contains((q['questionId'] as num).toInt())
+                                                ? Icons.flag
+                                                : Icons.outlined_flag,
+                                            color: _flaggedQuestions.contains((q['questionId'] as num).toInt())
+                                                ? Colors.deepOrange
+                                                : Colors.grey,
+                                          ),
+                                          onPressed: () {
+                                            final qid = (q['questionId'] as num).toInt();
+                                            setState(() {
+                                              if (!_flaggedQuestions.remove(qid)) {
+                                                _flaggedQuestions.add(qid);
+                                              }
+                                            });
+                                          },
+                                        ),
+                                        Chip(label: Text('${q['maxScore']} điểm • ${q['gradingMode'] == 'AI_ASSISTED' ? 'AI chấm' : q['gradingMode'] == 'MANUAL' ? 'GV chấm' : 'Tự chấm'}')),
+                                      ],
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 12),

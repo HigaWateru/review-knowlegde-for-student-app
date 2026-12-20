@@ -12,7 +12,9 @@ class PublicBankScreen extends ConsumerStatefulWidget {
 }
 
 class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
+  final _searchCtrl = TextEditingController();
   int? _selectedGradeSubjectId;
+  int? _selectedSemester;
   List<dynamic> _exams = [];
   bool _loading = true;
   String? _error;
@@ -23,13 +25,23 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
     Future.microtask(_load);
   }
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final query = _selectedGradeSubjectId != null ? {'gradeSubjectId': _selectedGradeSubjectId} : null;
+      final query = <String, dynamic>{
+        if (_selectedGradeSubjectId != null) 'gradeSubjectId': _selectedGradeSubjectId,
+        if (_selectedSemester != null) 'semester': _selectedSemester,
+        if (_searchCtrl.text.trim().isNotEmpty) 'q': _searchCtrl.text.trim(),
+      };
       final data = await ref.read(dioClientProvider).get('/exams/public', query: query) as List;
       setState(() => _exams = data);
     } catch (e) {
@@ -43,7 +55,7 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
     final mode = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Chọn chế độ làm bài', style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('Chọn chế độ làm bài', style: TextStyle(fontWeight: FontWeight.bold)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,7 +109,25 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
                         : 'Kho đề ôn tập chung (Đã kiểm duyệt)',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          onSubmitted: (_) => _load(),
+                          decoration: const InputDecoration(
+                            hintText: 'Tìm đề theo tên hoặc chủ đề (vd: Phân số, HK2)...',
+                            prefixIcon: Icon(Icons.search),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(onPressed: _load, child: const Text('Tìm')),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   gradesAsync.when(
                     data: (grades) => Wrap(
                       spacing: 8,
@@ -126,6 +156,36 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
                     loading: () => const LinearProgressIndicator(),
                     error: (e, _) => Text('Không tải được danh mục khối lớp: $e'),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Cả năm'),
+                        selected: _selectedSemester == null,
+                        onSelected: (_) {
+                          setState(() => _selectedSemester = null);
+                          _load();
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const Text('Học kỳ 1'),
+                        selected: _selectedSemester == 1,
+                        onSelected: (_) {
+                          setState(() => _selectedSemester = 1);
+                          _load();
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const Text('Học kỳ 2'),
+                        selected: _selectedSemester == 2,
+                        onSelected: (_) {
+                          setState(() => _selectedSemester = 2);
+                          _load();
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -136,7 +196,7 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
           else if (_error != null)
             Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('Lỗi: $_error')))
           else if (_exams.isEmpty)
-            const Card(child: Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Chưa có đề Kho chung nào được xuất bản.'))))
+            const Card(child: Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Không tìm thấy đề phù hợp.'))))
           else
             ..._exams.map((raw) {
               final e = raw as Map<String, dynamic>;
@@ -147,19 +207,24 @@ class _PublicBankScreenState extends ConsumerState<PublicBankScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
-                          Chip(
-                            avatar: const Icon(Icons.verified, size: 16, color: Colors.green),
-                            label: const Text('Đã duyệt'),
+                          const Chip(
+                            avatar: Icon(Icons.verified, size: 16, color: Colors.green),
+                            label: Text('Đã duyệt'),
                             visualDensity: VisualDensity.compact,
                           ),
-                          const SizedBox(width: 8),
+                          if (e['semester'] != null)
+                            Chip(
+                              label: Text('HK${e['semester']}'),
+                              visualDensity: VisualDensity.compact,
+                            ),
                           Chip(
                             label: Text('${e['questionCount']} câu • ${e['totalScore']} điểm'),
                             visualDensity: VisualDensity.compact,
                           ),
-                          const SizedBox(width: 8),
                           Chip(
                             avatar: const Icon(Icons.schedule, size: 16),
                             label: Text('${e['defaultDurationMinutes']} phút'),

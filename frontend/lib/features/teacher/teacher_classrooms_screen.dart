@@ -13,6 +13,7 @@ class TeacherClassroomsScreen extends ConsumerStatefulWidget {
 
 class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScreen> {
   List<dynamic> _classrooms = [];
+  final Map<int, List<dynamic>> _assignmentsByClass = {};
   List<dynamic> _myExams = [];
   bool _loading = true;
 
@@ -27,6 +28,11 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
     try {
       final cls = await ref.read(dioClientProvider).get('/classrooms/teaching') as List;
       final exams = await ref.read(dioClientProvider).get('/exams/mine') as List;
+      _assignmentsByClass.clear();
+      for (final c in cls) {
+        final cid = ((c as Map)['id'] as num).toInt();
+        _assignmentsByClass[cid] = await ref.read(dioClientProvider).get('/classrooms/$cid/assignments') as List;
+      }
       setState(() {
         _classrooms = cls;
         _myExams = exams;
@@ -259,6 +265,7 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
           'solutionReleasePolicy': releasePolicy,
         });
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã giao bài cho lớp!')));
+        await _load();
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
       }
@@ -333,8 +340,45 @@ class _TeacherClassroomsScreenState extends ConsumerState<TeacherClassroomsScree
                                   label: const Text('Thống kê'),
                                   onPressed: () => context.go('/teacher/analytics?classroomId=$cid'),
                                 ),
+                                OutlinedButton.icon(
+                                  icon: Icon(c['status'] == 'ACTIVE' ? Icons.archive_outlined : Icons.unarchive_outlined),
+                                  label: Text(c['status'] == 'ACTIVE' ? 'Lưu trữ lớp' : 'Mở lại lớp'),
+                                  onPressed: () async {
+                                    await ref.read(dioClientProvider).patch('/classrooms/$cid', body: {
+                                      'status': c['status'] == 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE',
+                                    });
+                                    await _load();
+                                  },
+                                ),
                               ],
                             ),
+                            if ((_assignmentsByClass[cid] ?? []).isNotEmpty) ...[
+                              const Divider(height: 18),
+                              ...(_assignmentsByClass[cid] ?? []).map((ar) {
+                                final a = ar as Map<String, dynamic>;
+                                return ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(a['examMode'] == 'CLOSED' ? Icons.timer : Icons.menu_book, size: 18),
+                                  title: Text(a['title'].toString()),
+                                  subtitle: Text('${a['examMode']} • ${a['durationMinutes'] ?? 'Không giới hạn'} phút'),
+                                  trailing: IconButton(
+                                    tooltip: 'Xóa bài giao (chỉ khi chưa có bài nộp)',
+                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                                    onPressed: () async {
+                                      try {
+                                        await ref.read(dioClientProvider).delete('/classrooms/$cid/assignments/${a['id']}');
+                                        await _load();
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                                        }
+                                      }
+                                    },
+                                  ),
+                                );
+                              }),
+                            ],
                           ],
                         ),
                       ),

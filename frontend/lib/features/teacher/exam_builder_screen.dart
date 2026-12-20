@@ -18,7 +18,9 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
   List<dynamic> _exams = [];
   List<dynamic> _classrooms = [];
   Map<String, dynamic>? _selectedExam;
+  Map<String, dynamic>? _matrixCheck;
   List<dynamic> _topics = [];
+  int? _editingQuestionId;
   bool _loading = true;
 
   // Shared question fields
@@ -91,10 +93,36 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
         flatTopics.add(t as Map<String, dynamic>);
       }
     }
+    final matrix = await ref.read(dioClientProvider).get('/exams/$examId/matrix-check') as Map<String, dynamic>;
     setState(() {
       _selectedExam = detail;
+      _matrixCheck = matrix;
       _topics = flatTopics;
       if (flatTopics.isNotEmpty) _topicId = (flatTopics.first['id'] as num).toInt();
+    });
+  }
+
+  Future<void> _reorderQuestion(int oldIdx, int newIdx) async {
+    final qs = ((_selectedExam!['questions'] as List?) ?? []).cast<Map<String, dynamic>>().toList();
+    if (newIdx < 0 || newIdx >= qs.length) return;
+    final moved = qs.removeAt(oldIdx);
+    qs.insert(newIdx, moved);
+    final ids = qs.map((q) => (q['id'] as num).toInt()).toList();
+    final examId = ((_selectedExam!['exam'] as Map<String, dynamic>)['id'] as num).toInt();
+    await ref.read(dioClientProvider).post('/exams/$examId/questions/reorder', body: {'questionIds': ids});
+    await _selectExam(examId);
+  }
+
+  void _startEditQuestion(Map<String, dynamic> q) {
+    setState(() {
+      _editingQuestionId = (q['id'] as num).toInt();
+      _qType = q['questionType'].toString();
+      _gradingMode = q['gradingMode'].toString();
+      _topicId = (q['topicId'] as num?)?.toInt() ?? _topicId;
+      _scoreCtrl.text = q['maxScore'].toString();
+      _promptCtrl.text = q['promptText']?.toString() ?? '';
+      _refAnswerCtrl.text = q['referenceAnswer']?.toString() ?? '';
+      _solutionCtrl.text = q['solutionExplanation']?.toString() ?? '';
     });
   }
 
@@ -299,7 +327,7 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
     }
 
     try {
-      await ref.read(dioClientProvider).post('/exams/$examId/questions', body: {
+      final body = {
         'topicId': _topicId,
         'orderIndex': existingCount + 1,
         'questionType': _qType,
@@ -312,7 +340,13 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
         if (_refAnswerCtrl.text.trim().isNotEmpty) 'referenceAnswer': _refAnswerCtrl.text.trim(),
         if (_rubricCtrl.text.trim().isNotEmpty) 'gradingRubric': {'criteria': _rubricCtrl.text.trim()},
         if (_solutionCtrl.text.trim().isNotEmpty) 'solutionExplanation': _solutionCtrl.text.trim(),
-      });
+      };
+      if (_editingQuestionId != null) {
+        await ref.read(dioClientProvider).put('/exams/$examId/questions/$_editingQuestionId', body: body);
+      } else {
+        await ref.read(dioClientProvider).post('/exams/$examId/questions', body: body);
+      }
+      _editingQuestionId = null;
       _promptCtrl.clear();
       _refAnswerCtrl.clear();
       _rubricCtrl.clear();
@@ -320,7 +354,7 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
       _promptMediaKeys.clear();
       await _selectExam(examId);
       await _load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã thêm câu hỏi!')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu câu hỏi!')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
     }
@@ -500,6 +534,22 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text('Trạng thái: ${examMeta['status']} • Tổng điểm: ${examMeta['totalScore']}'),
+                  if (_matrixCheck != null && _matrixCheck!['hasTemplate'] == true) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: _matrixCheck!['matched'] == true ? Colors.green.shade50 : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _matrixCheck!['matched'] == true
+                            ? 'Khớp 100% ma trận chuẩn "${_matrixCheck!['templateName']}" (${_matrixCheck!['actualTotalScore']}/${_matrixCheck!['expectedTotalScore']}đ)'
+                            : 'Chưa khớp ma trận "${_matrixCheck!['templateName']}": ${_matrixCheck!['actualTotalScore']}/${_matrixCheck!['expectedTotalScore']}đ',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                   const Divider(height: 20),
                   Wrap(
                     spacing: 10,
@@ -592,21 +642,43 @@ class _ExamBuilderScreenState extends ConsumerState<ExamBuilderScreen> {
                   const SizedBox(height: 12),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton.icon(icon: const Icon(Icons.add_task), label: const Text('Thêm câu hỏi'), onPressed: _addQuestion),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (_editingQuestionId != null)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _editingQuestionId = null;
+                              _promptCtrl.clear();
+                            }),
+                            child: const Text('Hủy sửa'),
+                          ),
+                        FilledButton.icon(
+                          icon: Icon(_editingQuestionId != null ? Icons.save : Icons.add_task),
+                          label: Text(_editingQuestionId != null ? 'Cập nhật câu hỏi' : 'Thêm câu hỏi'),
+                          onPressed: _addQuestion,
+                        ),
+                      ],
+                    ),
                   ),
                   const Divider(height: 24),
                   const Text('Danh sách câu hỏi trong đề:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ...((_selectedExam!['questions'] as List?) ?? []).map((qr) {
-                    final q = qr as Map<String, dynamic>;
+                  ...((_selectedExam!['questions'] as List?) ?? []).asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final q = entry.value as Map<String, dynamic>;
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(child: Text('${q['orderIndex']}')),
                       title: MathTextRenderer(q['promptText'].toString()),
                       subtitle: Text('${q['questionType']} • ${q['gradingMode']} • ${q['maxScore']}đ'),
-                      trailing: IconButton(
-                        tooltip: 'Xóa câu hỏi',
-                        icon: const Icon(Icons.delete_outline, color: Colors.red),
-                        onPressed: () => _deleteQuestion((q['id'] as num).toInt()),
+                      trailing: Wrap(
+                        spacing: 2,
+                        children: [
+                          IconButton(tooltip: 'Lên', icon: const Icon(Icons.arrow_upward, size: 18), onPressed: idx == 0 ? null : () => _reorderQuestion(idx, idx - 1)),
+                          IconButton(tooltip: 'Xuống', icon: const Icon(Icons.arrow_downward, size: 18), onPressed: () => _reorderQuestion(idx, idx + 1)),
+                          IconButton(tooltip: 'Sửa câu hỏi', icon: const Icon(Icons.edit, size: 18), onPressed: () => _startEditQuestion(q)),
+                          IconButton(tooltip: 'Xóa câu hỏi', icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18), onPressed: () => _deleteQuestion((q['id'] as num).toInt())),
+                        ],
                       ),
                     );
                   }),
