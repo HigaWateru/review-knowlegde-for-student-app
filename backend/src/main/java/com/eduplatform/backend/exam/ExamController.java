@@ -116,4 +116,19 @@ public class ExamController {
                                                            @RequestBody ExamService.ReviewDecisionRequest req) {
         return ApiResponse.ok(examService.rejectPublicExam(id, admin, req != null ? req.comment() : null));
     }
+
+    @PostMapping("/exams/{id}/withdraw-review")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<ExamService.ExamSummaryView> withdrawReview(@PathVariable Long id,
+                                                                   @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(examService.withdrawReview(id, user));
+    }
+
+    @PostMapping("/admin/exams/{id}/archive")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<ExamService.ExamSummaryView> archive(@PathVariable Long id,
+                                                            @AuthenticationPrincipal CurrentUser admin,
+                                                            @RequestBody(required = false) ExamService.ReviewDecisionRequest req) {
+        return ApiResponse.ok(examService.archivePublicExam(id, admin, req != null ? req.comment() : null));
+    }
 }

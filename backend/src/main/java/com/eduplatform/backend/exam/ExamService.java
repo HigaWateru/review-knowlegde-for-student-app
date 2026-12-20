@@ -217,6 +217,33 @@ public class ExamService {
     }
 
     @Transactional
+    public ExamSummaryView withdrawReview(Long examId, CurrentUser user) {
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        ownershipGuard.requireExamEditable(exam, user);
+        if (exam.getBankType() != BankType.PUBLIC_BANK || exam.getStatus() != ExamStatus.PENDING_REVIEW) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Chỉ có thể rút đề Kho chung đang chờ duyệt.");
+        }
+        exam.setStatus(ExamStatus.DRAFT);
+        examRepo.save(exam);
+        recordReviewLog(examId, user.id(), ExamStatus.PENDING_REVIEW, ExamStatus.DRAFT, "Giáo viên rút đề về nháp để chỉnh sửa.");
+        return toSummary(exam);
+    }
+
+    @Transactional
+    public ExamSummaryView archivePublicExam(Long examId, CurrentUser admin, String comment) {
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (exam.getBankType() != BankType.PUBLIC_BANK) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION);
+        }
+        ExamStatus prev = exam.getStatus();
+        exam.setStatus(ExamStatus.ARCHIVED);
+        examRepo.save(exam);
+        recordReviewLog(examId, admin.id(), prev, ExamStatus.ARCHIVED,
+                comment != null && !comment.isBlank() ? comment.trim() : "Admin gỡ/lưu trữ đề khỏi Kho chung.");
+        return toSummary(exam);
+    }
+
+    @Transactional
     public ExamSummaryView cloneToClass(Long sourceExamId, Long targetClassroomId, CurrentUser teacher) {
         ownershipGuard.requireTeachingClassroom(targetClassroomId, teacher);
         Exam src = examRepo.findById(sourceExamId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));

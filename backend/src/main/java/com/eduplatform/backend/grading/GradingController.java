@@ -11,6 +11,7 @@ import com.eduplatform.backend.common.exception.ErrorCode;
 import com.eduplatform.backend.common.security.CurrentUser;
 import com.eduplatform.backend.common.security.OwnershipGuard;
 import com.eduplatform.backend.common.web.ApiResponse;
+import com.eduplatform.backend.storage.ObjectStorageService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -35,13 +36,14 @@ public class GradingController {
     private final OwnershipGuard ownershipGuard;
     private final AiGradingWorker aiWorker;
     private final AiQuotaConfigRepository quotaRepo;
+    private final ObjectStorageService storageService;
     private final JsonHelper jsonHelper;
 
     public GradingController(ClassroomAssignmentRepository assignmentRepo, ExamAttemptRepository attemptRepo,
                              AttemptAnswerRepository answerRepo, ProctorEventRepository proctorRepo,
                              UserRepository userRepo, OwnershipGuard ownershipGuard,
                              AiGradingWorker aiWorker, AiQuotaConfigRepository quotaRepo,
-                             JsonHelper jsonHelper) {
+                             ObjectStorageService storageService, JsonHelper jsonHelper) {
         this.assignmentRepo = assignmentRepo;
         this.attemptRepo = attemptRepo;
         this.answerRepo = answerRepo;
@@ -50,6 +52,7 @@ public class GradingController {
         this.ownershipGuard = ownershipGuard;
         this.aiWorker = aiWorker;
         this.quotaRepo = quotaRepo;
+        this.storageService = storageService;
         this.jsonHelper = jsonHelper;
     }
 
@@ -61,6 +64,7 @@ public class GradingController {
     public record GradingAnswerView(Long answerId, Long questionId, Integer orderIndex, String questionType,
                                     String gradingMode, BigDecimal maxScore, String promptText,
                                     String referenceAnswer, JsonNode studentAnswerPayload,
+                                    List<String> studentMediaUrls,
                                     GradingStatus gradingStatus, BigDecimal awardedScore,
                                     String aiFeedback, BigDecimal aiConfidence, String teacherFeedback) {}
     public record GradingDetailView(Long attemptId, String studentName, AttemptStatus status,
@@ -111,11 +115,13 @@ public class GradingController {
                 .toList();
         List<GradingAnswerView> answers = answerRepo.findByAttemptIdOrderByOrderIndexAsc(attemptId).stream().map(aa -> {
             JsonNode snap = jsonHelper.readTree(aa.getQuestionSnapshot());
+            JsonNode stuPayload = jsonHelper.readTree(aa.getStudentAnswerPayload());
             return new GradingAnswerView(aa.getId(), aa.getQuestionId(), aa.getOrderIndex(),
                     snap.path("questionType").asText(""), snap.path("gradingMode").asText(""),
                     snap.path("maxScore").decimalValue(), snap.path("promptText").asText(""),
                     snap.path("referenceAnswer").asText(null),
-                    jsonHelper.readTree(aa.getStudentAnswerPayload()),
+                    stuPayload,
+                    resolveStudentMediaUrls(stuPayload),
                     aa.getGradingStatus(), aa.getAwardedScore(),
                     aa.getAiFeedback(), aa.getAiConfidence(), aa.getTeacherFeedback());
         }).toList();
@@ -157,11 +163,26 @@ public class GradingController {
 
         aiWorker.recalculateAttemptTotalsAndMastery(at.getId());
 
+        JsonNode stuPayload = jsonHelper.readTree(aa.getStudentAnswerPayload());
         return ApiResponse.ok(new GradingAnswerView(aa.getId(), aa.getQuestionId(), aa.getOrderIndex(),
                 snap.path("questionType").asText(""), snap.path("gradingMode").asText(""),
                 maxScore, snap.path("promptText").asText(""), snap.path("referenceAnswer").asText(null),
-                jsonHelper.readTree(aa.getStudentAnswerPayload()), aa.getGradingStatus(), aa.getAwardedScore(),
+                stuPayload, resolveStudentMediaUrls(stuPayload), aa.getGradingStatus(), aa.getAwardedScore(),
                 aa.getAiFeedback(), aa.getAiConfidence(), aa.getTeacherFeedback()));
+    }
+
+    private List<String> resolveStudentMediaUrls(JsonNode stuPayload) {
+        if (stuPayload == null || stuPayload.isNull()) return List.of();
+        List<String> urls = new ArrayList<>();
+        String canvas = stuPayload.path("canvasImageKey").asText("");
+        if (!canvas.isBlank()) urls.add(storageService.getPublicUrl(canvas));
+        if (stuPayload.has("uploadedImageKeys") && stuPayload.get("uploadedImageKeys").isArray()) {
+            for (JsonNode n : stuPayload.get("uploadedImageKeys")) {
+                String k = n.asText("");
+                if (!k.isBlank()) urls.add(storageService.getPublicUrl(k));
+            }
+        }
+        return urls;
     }
 
     @GetMapping("/admin/ai-quota")

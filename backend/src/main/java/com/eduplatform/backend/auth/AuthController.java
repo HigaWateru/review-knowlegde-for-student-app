@@ -59,4 +59,24 @@ public class AuthController {
                                                               @Valid @RequestBody AuthDtos.UpdateUserStatusRequest req) {
         return ApiResponse.ok(authService.updateUserStatus(id, req.status()));
     }
+
+    @PostMapping("/auth/change-password")
+    public ApiResponse<Void> changePassword(@AuthenticationPrincipal CurrentUser user,
+                                            @Valid @RequestBody AuthDtos.ChangePasswordRequest req) {
+        authService.changePassword(user.id(), req);
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/auth/logout")
+    public ApiResponse<Void> logout(@AuthenticationPrincipal CurrentUser user) {
+        authService.logout(user.id());
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AuthDtos.UserSummary> adminCreateUser(@Valid @RequestBody AuthDtos.AdminCreateUserRequest req) {
+        return ApiResponse.ok(authService.adminCreateUser(req));
+    }
 }

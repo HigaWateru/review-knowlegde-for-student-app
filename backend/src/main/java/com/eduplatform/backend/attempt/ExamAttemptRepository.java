@@ -11,4 +11,5 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, Long> 
     long countByStudentIdAndAssignmentId(Long studentId, Long assignmentId);
     long countByStudentIdAndExamIdAndAssignmentIdIsNull(Long studentId, Long examId);
     long countByStatus(AttemptStatus status);
+    java.util.Optional<ExamAttempt> findFirstByStudentIdAndAssignmentIdAndStatus(Long studentId, Long assignmentId, AttemptStatus status);
 }

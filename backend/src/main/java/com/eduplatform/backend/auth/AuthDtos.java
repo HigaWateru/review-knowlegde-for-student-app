@@ -35,6 +35,20 @@ public final class AuthDtos {
             @NotNull UserStatus status
     ) {}
 
+    public record ChangePasswordRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 6, max = 100) String newPassword
+    ) {}
+
+    public record AdminCreateUserRequest(
+            @NotBlank @Size(min = 3, max = 60) String username,
+            @NotBlank @Email @Size(max = 150) String email,
+            @NotBlank @Size(min = 6, max = 100) String password,
+            @NotBlank @Size(max = 150) String fullName,
+            @NotNull UserRole role,
+            Long defaultGradeId
+    ) {}
+
     public record UserSummary(
             Long id,
             String username,

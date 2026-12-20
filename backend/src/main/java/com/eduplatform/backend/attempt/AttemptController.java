@@ -28,6 +28,13 @@ public class AttemptController {
         return ApiResponse.ok(attemptService.startAttempt(student, req));
     }
 
+    @GetMapping("/{attemptId}/session")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<AttemptService.AttemptSessionView> resumeSession(@PathVariable Long attemptId,
+                                                                        @AuthenticationPrincipal CurrentUser student) {
+        return ApiResponse.ok(attemptService.getSession(attemptId, student));
+    }
+
     @PutMapping("/{attemptId}/answers/{questionId}")
     @PreAuthorize("hasRole('STUDENT')")
     public ApiResponse<Void> saveAnswer(@PathVariable Long attemptId,

@@ -133,6 +133,44 @@ public class AuthService {
         return AuthDtos.UserSummary.from(user);
     }
 
+    @Transactional
+    public void changePassword(Long userId, AuthDtos.ChangePasswordRequest req) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, "Mật khẩu hiện tại không đúng.");
+        }
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+        refreshTokenRepository.revokeAllForUser(userId, Instant.now());
+    }
+
+    @Transactional
+    public void logout(Long userId) {
+        refreshTokenRepository.revokeAllForUser(userId, Instant.now());
+    }
+
+    @Transactional
+    public AuthDtos.UserSummary adminCreateUser(AuthDtos.AdminCreateUserRequest req) {
+        String username = req.username().trim().toLowerCase();
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByUsername(username)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Tên đăng nhập đã tồn tại.");
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email đã được sử dụng.");
+        }
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(req.password()));
+        user.setFullName(req.fullName().trim());
+        user.setRole(req.role());
+        user.setStatus(UserStatus.ACTIVE);
+        user.setDefaultGradeId(req.defaultGradeId());
+        return AuthDtos.UserSummary.from(userRepository.save(user));
+    }
+
     private void ensureActive(User user) {
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);

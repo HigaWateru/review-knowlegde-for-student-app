@@ -13,6 +13,7 @@ import com.eduplatform.backend.grading.AiGradingJob;
 import com.eduplatform.backend.grading.AiGradingJobRepository;
 import com.eduplatform.backend.grading.AiGradingWorker;
 import com.eduplatform.backend.grading.RuleBasedGrader;
+import com.eduplatform.backend.storage.ObjectStorageService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -41,6 +42,7 @@ public class AttemptService {
     private final RuleBasedGrader ruleBasedGrader;
     private final AiGradingWorker aiGradingWorker;
     private final OwnershipGuard ownershipGuard;
+    private final ObjectStorageService storageService;
     private final JsonHelper jsonHelper;
     private final AppProperties properties;
 
@@ -49,7 +51,7 @@ public class AttemptService {
                           ExamQuestionRepository questionRepo, ClassroomAssignmentRepository assignmentRepo,
                           AiGradingJobRepository aiJobRepo, RuleBasedGrader ruleBasedGrader,
                           AiGradingWorker aiGradingWorker, OwnershipGuard ownershipGuard,
-                          JsonHelper jsonHelper, AppProperties properties) {
+                          ObjectStorageService storageService, JsonHelper jsonHelper, AppProperties properties) {
         this.attemptRepo = attemptRepo;
         this.answerRepo = answerRepo;
         this.proctorRepo = proctorRepo;
@@ -60,6 +62,7 @@ public class AttemptService {
         this.ruleBasedGrader = ruleBasedGrader;
         this.aiGradingWorker = aiGradingWorker;
         this.ownershipGuard = ownershipGuard;
+        this.storageService = storageService;
         this.jsonHelper = jsonHelper;
         this.properties = properties;
     }
@@ -93,6 +96,7 @@ public class AttemptService {
             JsonNode studentAnswerPayload, GradingStatus gradingStatus,
             BigDecimal awardedScore, Boolean isCorrect, String aiFeedback,
             BigDecimal aiConfidence, String teacherFeedback,
+            List<String> studentMediaUrls,
             Boolean solutionVisible, JsonNode answerKey, String referenceAnswer, String solutionExplanation
     ) {}
 
@@ -125,6 +129,16 @@ public class AttemptService {
             if ((assignment.getOpenAt() != null && now.isBefore(assignment.getOpenAt()))
                     || (assignment.getDueAt() != null && now.isAfter(assignment.getDueAt()))) {
                 throw new BusinessException(ErrorCode.ASSIGNMENT_NOT_OPEN);
+            }
+            // Resume existing non-expired IN_PROGRESS attempt instead of consuming another attempt
+            Optional<ExamAttempt> existingOpt = attemptRepo.findFirstByStudentIdAndAssignmentIdAndStatus(
+                    student.id(), assignment.getId(), AttemptStatus.IN_PROGRESS);
+            if (existingOpt.isPresent()) {
+                ExamAttempt existing = existingOpt.get();
+                if (!isPastDeadline(existing)) {
+                    return buildSessionView(existing);
+                }
+                finalizeAttempt(existing, AttemptStatus.AUTO_SUBMITTED);
             }
             if (assignment.getMaxAttempts() != null && assignment.getMaxAttempts() > 0) {
                 long used = attemptRepo.countByStudentIdAndAssignmentId(student.id(), assignment.getId());
@@ -209,6 +223,69 @@ public class AttemptService {
     }
 
     @Transactional
+    public AttemptSessionView getSession(Long attemptId, CurrentUser student) {
+        ExamAttempt attempt = requireOwnedAttempt(attemptId, student);
+        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
+            throw new BusinessException(ErrorCode.EXAM_ATTEMPT_ALREADY_SUBMITTED);
+        }
+        if (isPastDeadline(attempt)) {
+            finalizeAttempt(attempt, AttemptStatus.AUTO_SUBMITTED);
+            throw new BusinessException(ErrorCode.EXAM_ATTEMPT_EXPIRED);
+        }
+        return buildSessionView(attempt);
+    }
+
+    private AttemptSessionView buildSessionView(ExamAttempt attempt) {
+        Exam exam = examRepo.findById(attempt.getExamId()).orElse(null);
+        List<InProgressQuestionView> qs = answerRepo.findByAttemptIdOrderByOrderIndexAsc(attempt.getId()).stream().map(aa -> {
+            JsonNode snap = jsonHelper.readTree(aa.getQuestionSnapshot());
+            // NEVER leak answerKey, referenceAnswer, gradingRubric, solutionExplanation
+            return new InProgressQuestionView(
+                    aa.getId(), aa.getQuestionId(), aa.getTopicId(), aa.getOrderIndex(),
+                    QuestionType.valueOf(snap.path("questionType").asText("SINGLE_CHOICE")),
+                    snap.path("difficulty").asText("EASY"),
+                    snap.path("maxScore").decimalValue(),
+                    GradingMode.valueOf(snap.path("gradingMode").asText("AUTO_RULE")),
+                    snap.path("promptText").asText(""),
+                    resolvePromptMedia(snap.get("promptMediaUrls")),
+                    snap.get("questionPayload"),
+                    jsonHelper.readTree(aa.getStudentAnswerPayload())
+            );
+        }).toList();
+        return new AttemptSessionView(attempt.getId(), attempt.getExamId(),
+                exam != null ? exam.getTitle() : "", attempt.getAssignmentId(),
+                attempt.getExamMode(), attempt.getDurationMinutes(),
+                attempt.getServerStartedAt(), attempt.getServerDeadlineAt(), attempt.getStatus(),
+                attempt.getViolationCount(), attempt.getMaxScore(), qs);
+    }
+
+    private JsonNode resolvePromptMedia(JsonNode raw) {
+        if (raw == null || !raw.isArray()) return raw;
+        List<String> urls = new ArrayList<>();
+        for (JsonNode n : raw) {
+            String key = n.asText("");
+            if (!key.isBlank()) {
+                urls.add(key.startsWith("http") ? key : storageService.getPublicUrl(key));
+            }
+        }
+        return jsonHelper.getObjectMapper().valueToTree(urls);
+    }
+
+    private List<String> extractStudentMediaUrls(JsonNode stuPayload) {
+        if (stuPayload == null || stuPayload.isNull()) return List.of();
+        List<String> urls = new ArrayList<>();
+        String canvas = stuPayload.path("canvasImageKey").asText("");
+        if (!canvas.isBlank()) urls.add(storageService.getPublicUrl(canvas));
+        if (stuPayload.has("uploadedImageKeys") && stuPayload.get("uploadedImageKeys").isArray()) {
+            for (JsonNode n : stuPayload.get("uploadedImageKeys")) {
+                String k = n.asText("");
+                if (!k.isBlank()) urls.add(storageService.getPublicUrl(k));
+            }
+        }
+        return urls;
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
     public void saveAnswer(Long attemptId, Long questionId, CurrentUser student, Object studentAnswerPayload) {
         ExamAttempt attempt = requireOwnedAttempt(attemptId, student);
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
@@ -367,6 +444,7 @@ public class AttemptService {
                     aa.getGradingStatus(),
                     aa.getAwardedScore(), aa.getIsCorrect(),
                     aa.getAiFeedback(), aa.getAiConfidence(), aa.getTeacherFeedback(),
+                    extractStudentMediaUrls(jsonHelper.readTree(aa.getStudentAnswerPayload())),
                     reveal,
                     reveal ? snap.get("answerKey") : null,
                     reveal ? snap.path("referenceAnswer").asText(null) : null,
